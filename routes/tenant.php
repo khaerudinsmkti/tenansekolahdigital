@@ -68,8 +68,10 @@ Route::middleware([
     Route::get('/profil', [WelcomeController::class, 'profile'])->name('public.profile');
     Route::get('/profil/guru', [WelcomeController::class, 'teacherProfiles'])->name('public.profile.teachers');
     Route::get('/berita', [WelcomeController::class, 'news'])->name('public.news');
+    Route::get('/berita/{slug}', [WelcomeController::class, 'showNews'])->name('public.news.show');
     Route::post('/berita/{news}/view', [WelcomeController::class, 'incrementNewsView'])->name('public.news.view');
     Route::get('/galeri', [WelcomeController::class, 'gallery'])->name('public.gallery');
+    Route::get('/galeri/{slug}', [WelcomeController::class, 'showGallery'])->name('public.gallery.show');
     Route::get('/kalender', [WelcomeController::class, 'calendar'])->name('public.calendar');
     Route::get('/kontak', [WelcomeController::class, 'contact'])->name('public.contact');
     Route::post('/kontak/kirim', [ContactController::class, 'publicStore'])->name('contact.public.store');

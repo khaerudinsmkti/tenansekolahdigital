@@ -32,6 +32,10 @@ class SchoolProfileController extends Controller
                 'hero_highlight' => $setting->hero_highlight,
                 'hero_description' => $setting->hero_description,
                 'hero_image_url' => $setting->hero_image_url,
+                'hero_images' => is_array($setting->hero_images) && count($setting->hero_images) > 0
+                    ? array_values($setting->hero_images)
+                    : ($setting->hero_image_path ? [$setting->hero_image_path] : []),
+                'hero_images_urls' => $setting->hero_images_urls,
                 'hero_pillars' => $setting->hero_pillars,
                 'core_values' => $setting->core_values,
                 'address' => $setting->address,
@@ -64,6 +68,13 @@ class SchoolProfileController extends Controller
             }
         }
 
+        if (is_string($request->input('existing_hero_images'))) {
+            $decodedExistingHero = json_decode($request->input('existing_hero_images'), true);
+            if (is_array($decodedExistingHero)) {
+                $request->merge(['existing_hero_images' => $decodedExistingHero]);
+            }
+        }
+
         $validated = $request->validate([
             'school_motto' => 'nullable|string|max:255',
             'accreditation' => 'nullable|string|max:100',
@@ -77,6 +88,10 @@ class SchoolProfileController extends Controller
             'hero_highlight' => 'nullable|string|max:255',
             'hero_description' => 'nullable|string|max:2000',
             'hero_image' => 'nullable|file|mimes:jpeg,png,jpg,webp|max:5120',
+            'hero_images' => 'nullable|array|max:8',
+            'hero_images.*' => 'file|mimes:jpeg,png,jpg,webp|max:5120',
+            'existing_hero_images' => 'nullable|array',
+            'existing_hero_images.*' => 'string',
             'remove_hero_image' => 'nullable|boolean',
             'hero_pillars' => 'nullable|array|min:1|max:8',
             'hero_pillars.*.title' => 'required|string|max:150',
@@ -112,21 +127,45 @@ class SchoolProfileController extends Controller
             $imagePath = $request->file('profile_image')->store('school-profile', 'public');
         }
 
-        $heroImagePath = $setting->hero_image_path;
+        $currentHeroImages = is_array($setting->hero_images) && count($setting->hero_images) > 0
+            ? array_values(array_filter($setting->hero_images))
+            : ($setting->hero_image_path ? [$setting->hero_image_path] : []);
+
+        $finalHeroImages = $currentHeroImages;
+
+        if ($request->has('existing_hero_images')) {
+            $kept = array_values(array_filter($validated['existing_hero_images'] ?? []));
+            foreach ($currentHeroImages as $oldPath) {
+                if (! in_array($oldPath, $kept, true) && Storage::disk('public')->exists($oldPath)) {
+                    Storage::disk('public')->delete($oldPath);
+                }
+            }
+            $finalHeroImages = $kept;
+        }
 
         if ($request->boolean('remove_hero_image')) {
-            if ($heroImagePath && Storage::disk('public')->exists($heroImagePath)) {
-                Storage::disk('public')->delete($heroImagePath);
+            foreach ($finalHeroImages as $oldPath) {
+                if (Storage::disk('public')->exists($oldPath)) {
+                    Storage::disk('public')->delete($oldPath);
+                }
             }
-            $heroImagePath = null;
+            $finalHeroImages = [];
         }
 
         if ($request->hasFile('hero_image')) {
-            if ($heroImagePath && Storage::disk('public')->exists($heroImagePath)) {
-                Storage::disk('public')->delete($heroImagePath);
-            }
-            $heroImagePath = $request->file('hero_image')->store('school-profile', 'public');
+            $finalHeroImages[] = $request->file('hero_image')->store('school-profile', 'public');
         }
+
+        if ($request->hasFile('hero_images')) {
+            foreach ($request->file('hero_images') as $file) {
+                if ($file->isValid()) {
+                    $finalHeroImages[] = $file->store('school-profile', 'public');
+                }
+            }
+        }
+
+        $finalHeroImages = array_values(array_unique(array_filter($finalHeroImages)));
+        $heroImagePath = $finalHeroImages[0] ?? null;
 
         $updateData = [
             'school_motto' => $validated['school_motto'] ?? null,
@@ -136,6 +175,7 @@ class SchoolProfileController extends Controller
             'mission' => $validated['mission'],
             'profile_image_path' => $imagePath,
             'hero_image_path' => $heroImagePath,
+            'hero_images' => ! empty($finalHeroImages) ? $finalHeroImages : null,
         ];
 
         if ($request->has('hero_badge')) {
@@ -180,12 +220,23 @@ class SchoolProfileController extends Controller
             }
         }
 
+        if (is_string($request->input('existing_hero_images'))) {
+            $decodedExistingHero = json_decode($request->input('existing_hero_images'), true);
+            if (is_array($decodedExistingHero)) {
+                $request->merge(['existing_hero_images' => $decodedExistingHero]);
+            }
+        }
+
         $validated = $request->validate([
             'hero_badge' => 'nullable|string|max:255',
             'hero_title' => 'required|string|max:255',
             'hero_highlight' => 'required|string|max:255',
             'hero_description' => 'required|string|max:2000',
             'hero_image' => 'nullable|file|mimes:jpeg,png,jpg,webp|max:5120',
+            'hero_images' => 'nullable|array|max:8',
+            'hero_images.*' => 'file|mimes:jpeg,png,jpg,webp|max:5120',
+            'existing_hero_images' => 'nullable|array',
+            'existing_hero_images.*' => 'string',
             'remove_hero_image' => 'nullable|boolean',
             'hero_pillars' => 'nullable|array|min:1|max:8',
             'hero_pillars.*.title' => 'required|string|max:150',
@@ -198,21 +249,45 @@ class SchoolProfileController extends Controller
             'hero_image.max' => 'Ukuran file gambar hero maksimal 5 MB.',
         ]);
 
-        $heroImagePath = $setting->hero_image_path;
+        $currentHeroImages = is_array($setting->hero_images) && count($setting->hero_images) > 0
+            ? array_values(array_filter($setting->hero_images))
+            : ($setting->hero_image_path ? [$setting->hero_image_path] : []);
+
+        $finalHeroImages = $currentHeroImages;
+
+        if ($request->has('existing_hero_images')) {
+            $kept = array_values(array_filter($validated['existing_hero_images'] ?? []));
+            foreach ($currentHeroImages as $oldPath) {
+                if (! in_array($oldPath, $kept, true) && Storage::disk('public')->exists($oldPath)) {
+                    Storage::disk('public')->delete($oldPath);
+                }
+            }
+            $finalHeroImages = $kept;
+        }
 
         if ($request->boolean('remove_hero_image')) {
-            if ($heroImagePath && Storage::disk('public')->exists($heroImagePath)) {
-                Storage::disk('public')->delete($heroImagePath);
+            foreach ($finalHeroImages as $oldPath) {
+                if (Storage::disk('public')->exists($oldPath)) {
+                    Storage::disk('public')->delete($oldPath);
+                }
             }
-            $heroImagePath = null;
+            $finalHeroImages = [];
         }
 
         if ($request->hasFile('hero_image')) {
-            if ($heroImagePath && Storage::disk('public')->exists($heroImagePath)) {
-                Storage::disk('public')->delete($heroImagePath);
-            }
-            $heroImagePath = $request->file('hero_image')->store('school-profile', 'public');
+            $finalHeroImages[] = $request->file('hero_image')->store('school-profile', 'public');
         }
+
+        if ($request->hasFile('hero_images')) {
+            foreach ($request->file('hero_images') as $file) {
+                if ($file->isValid()) {
+                    $finalHeroImages[] = $file->store('school-profile', 'public');
+                }
+            }
+        }
+
+        $finalHeroImages = array_values(array_unique(array_filter($finalHeroImages)));
+        $heroImagePath = $finalHeroImages[0] ?? null;
 
         $setting->update([
             'hero_badge' => $validated['hero_badge'] ?: null,
@@ -220,6 +295,7 @@ class SchoolProfileController extends Controller
             'hero_highlight' => $validated['hero_highlight'],
             'hero_description' => $validated['hero_description'],
             'hero_image_path' => $heroImagePath,
+            'hero_images' => ! empty($finalHeroImages) ? $finalHeroImages : null,
             'hero_pillars' => ! empty($validated['hero_pillars']) ? array_values($validated['hero_pillars']) : $setting->hero_pillars,
         ]);
 

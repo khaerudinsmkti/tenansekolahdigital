@@ -45,6 +45,8 @@ interface SchoolProfileData {
     hero_highlight?: string | null;
     hero_description?: string | null;
     hero_image_url?: string | null;
+    hero_images?: string[];
+    hero_images_urls?: string[];
     hero_pillars?: ValuePillarItem[] | null;
     core_values?: ValuePillarItem[] | null;
     address?: string | null;
@@ -113,6 +115,9 @@ export default function SchoolProfileEdit({ profile, school_name }: SchoolProfil
 
     const [imagePreview, setImagePreview] = useState<string | null>(profile.profile_image_url || null);
     const [heroImagePreview, setHeroImagePreview] = useState<string | null>(profile.hero_image_url || null);
+    const [existingHeroImages, setExistingHeroImages] = useState<string[]>(profile.hero_images || []);
+    const [newHeroImages, setNewHeroImages] = useState<File[]>([]);
+    const [newHeroPreviews, setNewHeroPreviews] = useState<string[]>([]);
     const [processing, setProcessing] = useState(false);
 
     const [schoolMotto, setSchoolMotto] = useState(profile.school_motto || '');
@@ -174,17 +179,34 @@ export default function SchoolProfileEdit({ profile, school_name }: SchoolProfil
     };
 
     const handleHeroImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
 
-        setHeroImage(file);
         setRemoveHeroImage(false);
+        setNewHeroImages((prev) => [...prev, ...files].slice(0, 8 - existingHeroImages.length));
 
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-            setHeroImagePreview(ev.target?.result as string);
-        };
-        reader.readAsDataURL(file);
+        files.forEach((file) => {
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const url = ev.target?.result as string;
+                if (url) {
+                    setNewHeroPreviews((prev) => [...prev, url]);
+                    setHeroImagePreview((prev) => prev || url);
+                }
+            };
+            reader.readAsDataURL(file);
+        });
+
+        e.target.value = '';
+    };
+
+    const handleRemoveExistingHeroImage = (path: string) => {
+        setExistingHeroImages((prev) => prev.filter((p) => p !== path));
+    };
+
+    const handleRemoveNewHeroImage = (idx: number) => {
+        setNewHeroImages((prev) => prev.filter((_, i) => i !== idx));
+        setNewHeroPreviews((prev) => prev.filter((_, i) => i !== idx));
     };
 
     const handleRemoveHeroImage = () => {
@@ -237,6 +259,8 @@ export default function SchoolProfileEdit({ profile, school_name }: SchoolProfil
                 hero_highlight: heroHighlight,
                 hero_description: heroDescription,
                 hero_image: heroImage,
+                hero_images: newHeroImages,
+                existing_hero_images: JSON.stringify(existingHeroImages),
                 remove_hero_image: removeHeroImage,
                 hero_pillars: JSON.stringify(heroPillars),
                 core_values: JSON.stringify(coreValues),
@@ -433,26 +457,81 @@ export default function SchoolProfileEdit({ profile, school_name }: SchoolProfil
                                     )}
                                 </div>
 
-                                {/* Optional Hero Banner Image */}
+                                {/* Multi-Image Hero Slider Upload */}
                                 <div>
-                                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-300 mb-1.5">
-                                        Gambar / Foto Banner Beranda (Opsional)
-                                    </label>
-                                    {heroImagePreview ? (
-                                        <div className="relative overflow-hidden rounded-2xl border border-gray-200 bg-gray-100 dark:border-gray-700 dark:bg-gray-800">
-                                            <img
-                                                src={heroImagePreview}
-                                                alt="Preview Hero Banner"
-                                                className="h-44 w-full object-cover"
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={handleRemoveHeroImage}
-                                                className="absolute right-3 top-3 inline-flex size-8 items-center justify-center rounded-xl bg-black/60 text-white hover:bg-rose-600 transition"
-                                                title="Hapus gambar hero"
-                                            >
-                                                <X className="size-4" />
-                                            </button>
+                                    <div className="mb-1.5 flex items-center justify-between">
+                                        <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-300">
+                                            Gambar Slider Hero Banner ({existingHeroImages.length + newHeroImages.length}/8)
+                                        </label>
+                                        <button
+                                            type="button"
+                                            onClick={() => heroFileInputRef.current?.click()}
+                                            className="text-xs font-bold text-[#FF6B35] hover:underline"
+                                        >
+                                            + Tambah Foto Slide
+                                        </button>
+                                    </div>
+
+                                    {(existingHeroImages.length > 0 || newHeroPreviews.length > 0) ? (
+                                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                                            {existingHeroImages.map((path, idx) => (
+                                                <div
+                                                    key={path}
+                                                    className="relative overflow-hidden rounded-2xl border border-gray-200 bg-gray-100 dark:border-gray-700 dark:bg-gray-800"
+                                                >
+                                                    <img
+                                                        src={`/storage/${path.replace(/^\/+/, '')}`}
+                                                        alt={`Slide Hero ${idx + 1}`}
+                                                        className="h-28 w-full object-cover"
+                                                    />
+                                                    <span className="absolute bottom-2 left-2 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-bold text-white">
+                                                        Slide {idx + 1}
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRemoveExistingHeroImage(path)}
+                                                        className="absolute right-2 top-2 inline-flex size-7 items-center justify-center rounded-lg bg-black/65 text-white hover:bg-rose-600 transition"
+                                                        title="Hapus slide"
+                                                    >
+                                                        <X className="size-3.5" />
+                                                    </button>
+                                                </div>
+                                            ))}
+
+                                            {newHeroPreviews.map((previewUrl, idx) => (
+                                                <div
+                                                    key={`new-${idx}`}
+                                                    className="relative overflow-hidden rounded-2xl border-2 border-dashed border-[#FF6B35]/60 bg-gray-100 dark:bg-gray-800"
+                                                >
+                                                    <img
+                                                        src={previewUrl}
+                                                        alt={`Slide Baru ${idx + 1}`}
+                                                        className="h-28 w-full object-cover"
+                                                    />
+                                                    <span className="absolute bottom-2 left-2 rounded-full bg-[#FF6B35] px-2 py-0.5 text-[10px] font-bold text-white">
+                                                        Baru
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRemoveNewHeroImage(idx)}
+                                                        className="absolute right-2 top-2 inline-flex size-7 items-center justify-center rounded-lg bg-black/65 text-white hover:bg-rose-600 transition"
+                                                        title="Batal unggah"
+                                                    >
+                                                        <X className="size-3.5" />
+                                                    </button>
+                                                </div>
+                                            ))}
+
+                                            {existingHeroImages.length + newHeroImages.length < 8 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => heroFileInputRef.current?.click()}
+                                                    className="flex h-28 flex-col items-center justify-center rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50/70 text-center text-gray-500 transition hover:border-[#FF6B35] hover:text-[#FF6B35] dark:border-gray-700 dark:bg-gray-800/40"
+                                                >
+                                                    <UploadCloud className="mb-1 size-5" />
+                                                    <span className="text-[11px] font-bold">Tambah Slide</span>
+                                                </button>
+                                            )}
                                         </div>
                                     ) : (
                                         <div
@@ -461,16 +540,17 @@ export default function SchoolProfileEdit({ profile, school_name }: SchoolProfil
                                         >
                                             <UploadCloud className="size-7 text-[#FF6B35] mb-1.5" />
                                             <span className="text-xs font-bold text-gray-700 dark:text-gray-300">
-                                                Klik untuk unggah gambar Hero Banner (Opsional)
+                                                Klik untuk unggah beberapa gambar Slider Hero Banner
                                             </span>
                                             <span className="mt-0.5 text-[11px] text-gray-400">
-                                                JPG, PNG, atau WEBP hingga 5 MB
+                                                Pilih 1–8 gambar sekaligus (JPG, PNG, WEBP hingga 5 MB/foto)
                                             </span>
                                         </div>
                                     )}
                                     <input
                                         ref={heroFileInputRef}
                                         type="file"
+                                        multiple
                                         accept="image/jpeg,image/png,image/webp"
                                         onChange={handleHeroImageChange}
                                         className="hidden"

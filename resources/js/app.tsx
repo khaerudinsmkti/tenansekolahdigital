@@ -81,10 +81,13 @@ void createInertiaApp({
             case name === 'profile/public-index':
             case name === 'profile/public-teachers':
             case name === 'news/public-index':
+            case name === 'news/public-show':
             case name === 'gallery/public-index':
+            case name === 'gallery/public-show':
             case name === 'calendar/public-index':
             case name === 'contact/public-index':
             case name.endsWith('/public-index'):
+            case name.endsWith('/public-show'):
             case name.startsWith('public/'):
             case name.startsWith('central/'):
             case name === 'tenant/license-expired':

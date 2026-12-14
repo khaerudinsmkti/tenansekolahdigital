@@ -24,6 +24,7 @@ class SchoolSetting extends Model
         'hero_highlight',
         'hero_description',
         'hero_image_path',
+        'hero_images',
         'hero_pillars',
         'core_values',
         'address',
@@ -64,6 +65,7 @@ class SchoolSetting extends Model
         'school_days_per_week' => 'integer',
         'principal_greeting_active' => 'boolean',
         'contact_active' => 'boolean',
+        'hero_images' => 'array',
         'hero_pillars' => 'array',
         'core_values' => 'array',
         'pwa_reminder_enabled' => 'boolean',
@@ -77,6 +79,7 @@ class SchoolSetting extends Model
         'principal_photo_url',
         'profile_image_url',
         'hero_image_url',
+        'hero_images_urls',
         'is_saturday_holiday',
         'theme_data',
     ];
@@ -120,6 +123,22 @@ class SchoolSetting extends Model
         }
 
         return '/storage/' . ltrim($this->hero_image_path, '/');
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getHeroImagesUrlsAttribute(): array
+    {
+        $paths = is_array($this->hero_images) ? array_values(array_filter($this->hero_images)) : [];
+        if (! empty($paths)) {
+            return array_map(
+                static fn (string $path): string => '/storage/' . ltrim($path, '/'),
+                $paths,
+            );
+        }
+
+        return $this->hero_image_url ? [$this->hero_image_url] : [];
     }
 
     public function getPwaReminderTitleAttribute($value): string
@@ -293,6 +312,12 @@ class SchoolSetting extends Model
                     if (! Schema::hasColumn('school_settings', 'core_values')) {
                         $table->json('core_values')->nullable();
                     }
+                });
+            }
+
+            if (Schema::hasTable('school_settings') && ! Schema::hasColumn('school_settings', 'hero_images')) {
+                Schema::table('school_settings', function (Blueprint $table) {
+                    $table->json('hero_images')->nullable();
                 });
             }
         } catch (\Throwable $e) {

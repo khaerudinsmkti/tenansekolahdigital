@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { ShimmerImage } from '@/components/shimmer-image';
+import { SocialShareBar } from '@/components/social-share-bar';
 import {
     Calendar,
     ChevronLeft,
@@ -252,17 +254,22 @@ export default function PublicGalleryIndex({ galleries, categories = [], filters
                                         <div
                                             key={item.id}
                                             onClick={() => {
-                                                setActivePhotoIdx(0);
-                                                setActiveGallery(item);
+                                                const gSlug =
+                                                    (item as GalleryItem & { slug?: string }).slug ||
+                                                    `${item.title
+                                                        .toLowerCase()
+                                                        .replace(/[^a-z0-9]+/g, '-')
+                                                        .replace(/(^-|-$)/g, '')}-${item.id}`;
+                                                router.visit(`/galeri/${encodeURIComponent(gSlug)}`);
                                             }}
-                                            className="group cursor-pointer flex flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-xs transition-all duration-300 hover:-translate-y-1 hover:border-[var(--brand-primary,#FF6B35)] hover:shadow-md dark:border-gray-800 dark:bg-[#18122B]"
+                                            className="group cursor-pointer flex flex-col overflow-hidden rounded-3xl border border-gray-200/75 bg-white/95 shadow-[0_8px_30px_rgb(0,0,0,0.04)] transition-all duration-500 hover:-translate-y-1.5 hover:border-[var(--brand-primary,#FF6B35)]/40 hover:shadow-[0_20px_45px_rgba(255,107,53,0.12)] dark:border-white/[0.08] dark:bg-[#18122B]/95"
                                         >
                                             <div className="relative h-56 w-full overflow-hidden bg-gray-100 dark:bg-gray-900">
                                                 {item.image_url ? (
-                                                    <img
+                                                    <ShimmerImage
                                                         src={item.image_url}
                                                         alt={item.title}
-                                                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                                        className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                                                     />
                                                 ) : (
                                                     <div className="flex h-full w-full items-center justify-center text-gray-400">
@@ -270,41 +277,29 @@ export default function PublicGalleryIndex({ galleries, categories = [], filters
                                                     </div>
                                                 )}
 
-                                                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+                                                <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-70 transition-opacity duration-500 group-hover:opacity-95" />
 
-                                                <div className="absolute top-3 left-3">
-                                                    <span className="rounded-full bg-white/95 px-3 py-1 text-[11px] font-extrabold text-[#FF6B35] shadow-sm backdrop-blur-md dark:bg-gray-900/90 dark:text-[#FFA07A]">
+                                                <div className="absolute top-3.5 left-3.5 z-30">
+                                                    <span className="rounded-full bg-white/95 px-3 py-1 text-[11px] font-extrabold text-[var(--brand-primary,#FF6B35)] shadow-sm ring-1 ring-black/5 backdrop-blur-md dark:bg-[#18122B]/90 dark:text-[#FFA07A]">
                                                         {item.category}
                                                     </span>
                                                 </div>
 
-                                                <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full bg-black/75 px-3 py-1 text-[11px] font-bold text-white shadow-sm backdrop-blur-md">
+                                                <div className="absolute bottom-3 left-3.5 z-30 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-[10px] font-semibold text-white/95 backdrop-blur-md">
+                                                    <Calendar className="size-3 text-amber-300" />
+                                                    <span>{item.formatted_date}</span>
+                                                </div>
+
+                                                <div className="absolute bottom-3 right-3.5 z-30 flex items-center gap-1 rounded-full bg-black/75 px-3 py-1 text-[11px] font-bold text-white shadow-sm backdrop-blur-md">
                                                     <Images className="size-3.5 text-[#FF6B35]" />
                                                     <span>{photoCount} Foto</span>
                                                 </div>
                                             </div>
 
-                                            <div className="flex flex-1 flex-col p-5">
-                                                <div className="flex items-center justify-between text-[11px] text-gray-400">
-                                                    <span className="flex items-center gap-1">
-                                                        <Calendar className="size-3 text-[#FF6B35]" />
-                                                        {item.formatted_date}
-                                                    </span>
-                                                    <span className="inline-flex items-center gap-1 font-bold text-[var(--brand-primary,#FF6B35)]">
-                                                        <Eye className="size-3" />
-                                                        Lihat Album
-                                                    </span>
-                                                </div>
-
-                                                <h3 className="mt-2 line-clamp-2 text-base font-extrabold leading-snug text-[#111827] transition-colors group-hover:text-[var(--brand-primary,#FF6B35)] dark:text-white">
+                                            <div className="flex flex-1 flex-col p-4">
+                                                <h3 className="line-clamp-2 text-base font-extrabold leading-snug text-[#111827] transition-colors group-hover:text-[var(--brand-primary,#FF6B35)] dark:text-white">
                                                     {item.title}
                                                 </h3>
-
-                                                <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-3 dark:border-gray-800">
-                                                    <span className="text-xs font-bold text-[#FF6B35] group-hover:underline">
-                                                        Buka Galeri
-                                                    </span>
-                                                </div>
                                             </div>
                                         </div>
                                     );
@@ -370,7 +365,6 @@ export default function PublicGalleryIndex({ galleries, categories = [], filters
                                         </span>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                        <WhatsAppShareButton type="gallery" item={activeGallery} variant="button" size="xs" />
                                         <button
                                             type="button"
                                             onClick={() => {
@@ -384,13 +378,17 @@ export default function PublicGalleryIndex({ galleries, categories = [], filters
                                     </div>
                                 </div>
 
+                                <SocialShareBar type="gallery" item={activeGallery} />
+
                                 <div className="flex-1 overflow-y-auto p-6 space-y-5">
                                     {currentPhoto && (
-                                        <div className="relative overflow-hidden rounded-2xl bg-black/90">
-                                            <img
+                                        <div className="relative min-h-56 overflow-hidden rounded-2xl bg-black/90">
+                                            <ShimmerImage
                                                 src={currentPhoto}
                                                 alt={activeGallery.title}
+                                                wrapperClassName="relative min-h-56 w-full overflow-hidden"
                                                 className="mx-auto max-h-[60vh] w-full object-contain"
+                                                loading="eager"
                                             />
                                             {allPhotos.length > 1 && (
                                                 <>
@@ -433,7 +431,7 @@ export default function PublicGalleryIndex({ galleries, categories = [], filters
                                                             : 'border-transparent opacity-60 hover:opacity-100'
                                                     }`}
                                                 >
-                                                    <img src={imgUrl} alt={`Foto ${idx + 1}`} className="size-full object-cover" />
+                                                    <ShimmerImage src={imgUrl} alt={`Foto ${idx + 1}`} className="size-full object-cover" />
                                                 </button>
                                             ))}
                                         </div>

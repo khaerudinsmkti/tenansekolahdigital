@@ -67,6 +67,9 @@ class WelcomeController extends Controller
             'highlight' => $schoolSetting->hero_highlight,
             'description' => $schoolSetting->hero_description,
             'image_url' => $schoolSetting->hero_image_url,
+            'images_urls' => $schoolSetting->hero_images_urls,
+            'accreditation' => $schoolSetting->accreditation,
+            'motto' => $schoolSetting->school_motto,
             'pillars' => $schoolSetting->hero_pillars,
         ];
 
@@ -92,9 +95,25 @@ class WelcomeController extends Controller
     /**
      * Display a paginated listing of news for the public portal.
      */
-    public function news(Request $request): Response
+    public function news(Request $request): Response|\Illuminate\Http\RedirectResponse
     {
         News::ensureInstagramColumn();
+
+        $readSlugOrId = $request->input('read') ?? $request->input('read_news');
+        if ($readSlugOrId) {
+            $initialNews = News::published()
+                ->where(function ($q) use ($readSlugOrId) {
+                    $q->where('slug', $readSlugOrId);
+                    if (is_numeric($readSlugOrId)) {
+                        $q->orWhere('id', (int) $readSlugOrId);
+                    }
+                })
+                ->first();
+
+            if ($initialNews) {
+                return redirect()->route('public.news.show', ['slug' => $initialNews->slug ?: $initialNews->id]);
+            }
+        }
 
         $search = $request->input('search');
         $categoryId = $request->input('category_id');
@@ -124,30 +143,70 @@ class WelcomeController extends Controller
         $newsCategories = NewsCategory::withCount(['news' => fn ($q) => $q->published()])
             ->get();
 
-        $readSlugOrId = $request->input('read') ?? $request->input('read_news');
-        $initialNews = null;
-        if ($readSlugOrId) {
-            $initialNews = News::with(['category', 'author:id,name,role'])
-                ->published()
-                ->where(function ($q) use ($readSlugOrId) {
-                    $q->where('slug', $readSlugOrId);
-                    if (is_numeric($readSlugOrId)) {
-                        $q->orWhere('id', (int) $readSlugOrId);
-                    }
-                })
-                ->first();
-        }
-
         return Inertia::render('news/public-index', [
             'news' => $newsList,
             'newsCategories' => $newsCategories,
-            'initialNews' => $initialNews,
+            'initialNews' => null,
             'filters' => [
                 'search' => $search ?? '',
                 'category_id' => $categoryId ?? 'all',
                 'per_page' => $perPage,
-                'read' => $readSlugOrId ?? '',
+                'read' => '',
             ],
+        ]);
+    }
+
+    /**
+     * Public Dedicated News Detail Page (/berita/{slug}).
+     */
+    public function showNews(string $slug): Response
+    {
+        News::ensureInstagramColumn();
+
+        $news = News::with(['category', 'author:id,name,role'])
+            ->published()
+            ->where(function ($q) use ($slug) {
+                $q->where('slug', $slug);
+                if (is_numeric($slug)) {
+                    $q->orWhere('id', (int) $slug);
+                }
+            })
+            ->firstOrFail();
+
+        $news->increment('views_count');
+        $news->refresh();
+        $news->load(['category', 'author:id,name,role']);
+
+        $relatedNews = $news->category_id
+            ? News::with(['category', 'author:id,name,role'])
+                ->published()
+                ->where('category_id', $news->category_id)
+                ->where('id', '!=', $news->id)
+                ->orderByDesc('published_at')
+                ->take(5)
+                ->get()
+            : collect();
+
+        $popularNews = News::with(['category', 'author:id,name,role'])
+            ->published()
+            ->orderByDesc('views_count')
+            ->orderByDesc('published_at')
+            ->take(5)
+            ->get();
+
+        Gallery::ensureTableExists();
+        $latestGalleries = Gallery::with('author:id,name')
+            ->published()
+            ->orderByDesc('activity_date')
+            ->orderByDesc('created_at')
+            ->take(4)
+            ->get();
+
+        return Inertia::render('news/public-show', [
+            'news' => $news,
+            'relatedNews' => $relatedNews,
+            'popularNews' => $popularNews,
+            'latestGalleries' => $latestGalleries,
         ]);
     }
 
@@ -168,9 +227,23 @@ class WelcomeController extends Controller
     /**
      * Public Photo Gallery Page (Menu Galeri Kegiatan).
      */
-    public function gallery(Request $request): Response
+    public function gallery(Request $request): Response|\Illuminate\Http\RedirectResponse
     {
         Gallery::ensureTableExists();
+
+        $viewSlugOrId = $request->input('view') ?? $request->input('view_gallery');
+        if ($viewSlugOrId) {
+            $possibleId = is_numeric($viewSlugOrId)
+                ? (int) $viewSlugOrId
+                : (int) substr(strrchr($viewSlugOrId, '-') ?: '', 1);
+
+            if ($possibleId > 0) {
+                $initialGallery = Gallery::published()->find($possibleId);
+                if ($initialGallery) {
+                    return redirect()->route('public.gallery.show', ['slug' => $initialGallery->slug]);
+                }
+            }
+        }
 
         $search = $request->input('search');
         $category = $request->input('category');
@@ -201,35 +274,71 @@ class WelcomeController extends Controller
             ->filter()
             ->values();
 
-        $viewSlugOrId = $request->input('view') ?? $request->input('view_gallery');
-        $initialGallery = null;
-        if ($viewSlugOrId) {
-            $possibleId = is_numeric($viewSlugOrId)
-                ? (int) $viewSlugOrId
-                : (int) substr(strrchr($viewSlugOrId, '-') ?: '', 1);
-
-            $initialGallery = Gallery::with('author:id,name')
-                ->published()
-                ->where(function ($q) use ($viewSlugOrId, $possibleId) {
-                    if ($possibleId > 0) {
-                        $q->where('id', $possibleId);
-                    }
-                    if (is_numeric($viewSlugOrId)) {
-                        $q->orWhere('id', (int) $viewSlugOrId);
-                    }
-                })
-                ->first();
-        }
-
         return Inertia::render('gallery/public-index', [
             'galleries' => $galleries,
             'categories' => $categories,
-            'initialGallery' => $initialGallery,
+            'initialGallery' => null,
             'filters' => [
                 'search' => $search ?? '',
                 'category' => $category ?? 'all',
-                'view' => $viewSlugOrId ?? '',
+                'view' => '',
             ],
+        ]);
+    }
+
+    /**
+     * Public Dedicated Gallery Detail Page (/galeri/{slug}).
+     */
+    public function showGallery(string $slug): Response
+    {
+        Gallery::ensureTableExists();
+
+        $possibleId = is_numeric($slug)
+            ? (int) $slug
+            : (int) substr(strrchr($slug, '-') ?: '', 1);
+
+        $gallery = Gallery::with('author:id,name')
+            ->published()
+            ->where('id', $possibleId)
+            ->firstOrFail();
+
+        $relatedNews = collect();
+        if ($gallery->category) {
+            $relatedNews = News::with(['category', 'author:id,name,role'])
+                ->published()
+                ->whereHas('category', fn ($q) => $q->where('name', $gallery->category))
+                ->orderByDesc('published_at')
+                ->take(5)
+                ->get();
+        }
+        if ($relatedNews->isEmpty()) {
+            $relatedNews = News::with(['category', 'author:id,name,role'])
+                ->published()
+                ->orderByDesc('published_at')
+                ->take(5)
+                ->get();
+        }
+
+        $popularNews = News::with(['category', 'author:id,name,role'])
+            ->published()
+            ->orderByDesc('views_count')
+            ->orderByDesc('published_at')
+            ->take(5)
+            ->get();
+
+        $latestGalleries = Gallery::with('author:id,name')
+            ->published()
+            ->where('id', '!=', $gallery->id)
+            ->orderByDesc('activity_date')
+            ->orderByDesc('created_at')
+            ->take(4)
+            ->get();
+
+        return Inertia::render('gallery/public-show', [
+            'gallery' => $gallery,
+            'relatedNews' => $relatedNews,
+            'popularNews' => $popularNews,
+            'latestGalleries' => $latestGalleries,
         ]);
     }
 

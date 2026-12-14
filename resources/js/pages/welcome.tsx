@@ -1,5 +1,8 @@
 import { useState, useRef, useMemo, useEffect } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { ShimmerImage } from '@/components/shimmer-image';
+import { SocialShareBar } from '@/components/social-share-bar';
+import { RelatedNewsSection } from '@/components/related-news-section';
 import {
     ArrowRight,
     BarChart3,
@@ -84,6 +87,9 @@ interface WelcomeProps {
         highlight?: string | null;
         description?: string | null;
         image_url?: string | null;
+        images_urls?: string[];
+        accreditation?: string | null;
+        motto?: string | null;
         pillars?: HeroPillarItem[] | null;
     };
     galleries?: Array<{
@@ -321,6 +327,13 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
     const [newsPage, setNewsPage] = useState<number>(1);
     const [newsPerPage, setNewsPerPage] = useState<number>(6);
     const [readingNews, setReadingNews] = useState<NewsItem | null>(null);
+    const newsModalBodyRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        if (readingNews && newsModalBodyRef.current) {
+            newsModalBodyRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    }, [readingNews?.id]);
     const [readingActiveImageIdx, setReadingActiveImageIdx] = useState<number>(0);
     const [activeGallery, setActiveGallery] = useState<NonNullable<WelcomeProps['galleries']>[number] | null>(null);
     const [activeGalleryPhotoIdx, setActiveGalleryPhotoIdx] = useState<number>(0);
@@ -341,6 +354,11 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
     };
 
     const handleOpenNews = (item: NewsItem) => {
+        const slug = item.slug || String(item.id);
+        router.visit(`/berita/${encodeURIComponent(slug)}`);
+    };
+
+    const _unusedLegacyOpenNews = (item: NewsItem) => {
         setReadingActiveImageIdx(0);
         setReadingNews(item);
 
@@ -780,6 +798,100 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
         setNewsPage(1);
     }, [selectedNewsCategory, newsSearch, newsPerPage]);
 
+    // Hero Banner Image Slider (hanya gambar yang berganti otomatis)
+    const heroSliderImages = useMemo(() => {
+        const configured =
+            heroBanner?.images_urls && heroBanner.images_urls.length > 0
+                ? heroBanner.images_urls
+                : heroBanner?.image_url
+                  ? [heroBanner.image_url]
+                  : [];
+
+        if (configured.length > 0) {
+            return configured;
+        }
+
+        // Fallback otomatis dari foto galeri & berita agar slider tetap hidup
+        const fallback: string[] = [];
+        for (const g of galleries) {
+            if (g.image_url && !fallback.includes(g.image_url)) {
+                fallback.push(g.image_url);
+            }
+            if (fallback.length >= 4) break;
+        }
+        if (fallback.length < 3) {
+            for (const n of news) {
+                if (n.image_url && !fallback.includes(n.image_url)) {
+                    fallback.push(n.image_url);
+                }
+                if (fallback.length >= 4) break;
+            }
+        }
+        return fallback;
+    }, [heroBanner?.images_urls, heroBanner?.image_url, galleries, news]);
+
+    const [heroSlideIdx, setHeroSlideIdx] = useState(0);
+    const [isHeroPaused, setIsHeroPaused] = useState(false);
+
+    useEffect(() => {
+        if (heroSliderImages.length <= 1 || isHeroPaused) return;
+        const timer = window.setInterval(() => {
+            setHeroSlideIdx((prev) => (prev + 1) % heroSliderImages.length);
+        }, 4500);
+        return () => window.clearInterval(timer);
+    }, [heroSliderImages.length, isHeroPaused]);
+
+    useEffect(() => {
+        if (heroSlideIdx >= heroSliderImages.length) {
+            setHeroSlideIdx(0);
+        }
+    }, [heroSliderImages.length, heroSlideIdx]);
+
+    // Typewriter animation for Hero Headline
+    const heroTitleText = heroBanner?.title || 'Mewujudkan Generasi Cerdas,';
+    const heroHighlightText = heroBanner?.highlight || 'Kreatif, Ceria & Berakhlak Mulia';
+    const fullHeroHeadline = `${heroTitleText} ${heroHighlightText}`;
+
+    const [typedLength, setTypedLength] = useState(0);
+    const [isDeletingHeadline, setIsDeletingHeadline] = useState(false);
+
+    useEffect(() => {
+        setTypedLength(0);
+        setIsDeletingHeadline(false);
+    }, [fullHeroHeadline]);
+
+    useEffect(() => {
+        let timeoutId: number;
+
+        if (!isDeletingHeadline) {
+            if (typedLength < fullHeroHeadline.length) {
+                timeoutId = window.setTimeout(() => {
+                    setTypedLength((prev) => prev + 1);
+                }, 55);
+            } else {
+                timeoutId = window.setTimeout(() => {
+                    setIsDeletingHeadline(true);
+                }, 3200);
+            }
+        } else if (typedLength > 0) {
+            timeoutId = window.setTimeout(() => {
+                setTypedLength((prev) => prev - 1);
+            }, 28);
+        } else {
+            timeoutId = window.setTimeout(() => {
+                setIsDeletingHeadline(false);
+            }, 450);
+        }
+
+        return () => window.clearTimeout(timeoutId);
+    }, [typedLength, isDeletingHeadline, fullHeroHeadline]);
+
+    const typedTitlePart = fullHeroHeadline.slice(0, Math.min(typedLength, heroTitleText.length));
+    const typedHighlightPart =
+        typedLength > heroTitleText.length + 1
+            ? fullHeroHeadline.slice(heroTitleText.length + 1, typedLength)
+            : '';
+
     return (
         <>
             <Head title="Beranda" />
@@ -810,95 +922,213 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                             />
                         </div>
 
-                        <div className="relative z-10 mx-auto max-w-5xl text-center">
-                            <div className="flex flex-wrap items-center justify-center gap-2">
-                                <div className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-primary,#FF6B35)]/30 bg-[var(--brand-primary-light,#FFF0EB)] px-4 py-1.5 text-xs font-bold text-[var(--brand-primary,#FF6B35)] shadow-xs dark:border-[var(--brand-primary,#FF6B35)]/30 dark:bg-[var(--brand-primary,#FF6B35)]/15 dark:text-white">
-                                    <Sparkles className="size-4" />
-                                    {heroBanner?.badge || `Selamat Datang di Portal Resmi ${schoolName}`}
+                        <div className="relative z-10 mx-auto max-w-6xl">
+                            {/* Split 2-Column Hero: Kiri Teks Statis, Kanan Slider Gambar */}
+                            <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+                                {/* Left Column: Editorial Text & CTA */}
+                                <div className="text-left lg:col-span-6">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <div className="inline-flex items-center gap-2 rounded-full border border-gray-200/90 bg-white/95 px-4 py-1.5 text-xs font-bold text-[#6B5D54] shadow-xs backdrop-blur-sm dark:border-white/15 dark:bg-[#1E1635]/90 dark:text-gray-200">
+                                            <Sparkles className="size-3.5 text-[var(--brand-primary,#FF6B35)]" />
+                                            <span>
+                                                {heroBanner?.badge || `Portal Resmi ${schoolName}`}
+                                            </span>
+                                        </div>
+
+                                        {canManageGreeting && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsHeroModalOpen(true)}
+                                                className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-[var(--brand-primary,#FF6B35)] bg-white/90 px-3.5 py-1.5 text-xs font-extrabold text-[var(--brand-primary,#FF6B35)] shadow-xs transition-all hover:bg-[var(--brand-primary-light,#FFF0EB)] dark:bg-gray-800 dark:hover:bg-gray-700"
+                                            >
+                                                <Sparkles className="size-3.5" />
+                                                Kelola Hero
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    <h1 className="relative mt-6 text-4xl font-extrabold leading-[1.12] tracking-tight text-[#1F1A17] sm:text-5xl lg:text-[52px] dark:text-white">
+                                        {/* Invisible placeholder to reserve exact height and prevent layout shift */}
+                                        <span aria-hidden="true" className="invisible select-none">
+                                            {heroTitleText}{' '}
+                                            <span className="font-black italic">
+                                                {heroHighlightText}
+                                            </span>
+                                        </span>
+                                        {/* Animated Typewriter Overlay */}
+                                        <span className="absolute inset-0">
+                                            {typedTitlePart}
+                                            {typedLength > heroTitleText.length && ' '}
+                                            {typedHighlightPart && (
+                                                <span className="hero-headline-gradient font-black italic">
+                                                    {typedHighlightPart}
+                                                </span>
+                                            )}
+                                            <span
+                                                aria-hidden="true"
+                                                className="ml-1 inline-block h-[0.9em] w-[3px] translate-y-[0.08em] animate-pulse rounded-full bg-[var(--brand-primary,#FF6B35)] align-baseline"
+                                            />
+                                        </span>
+                                    </h1>
+
+                                    <p className="mt-5 max-w-xl text-sm leading-relaxed text-[#6B5D54] sm:text-base dark:text-[#9CA3AF]">
+                                        {heroBanner?.description ||
+                                            `Selamat datang di pusat informasi dan warta sekolah resmi ${schoolName}. Kami berdedikasi membangun lingkungan belajar yang ramah anak, berbudaya positif, dan menginspirasi setiap siswa untuk berkembang menjadi pribadi berprestasi.`}
+                                    </p>
+
+                                    <div className="mt-8 flex flex-wrap items-center gap-3">
+                                        <Button
+                                            asChild
+                                            size="lg"
+                                            className="rounded-full bg-[#241B17] px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-black/15 transition-all hover:bg-[#140F0D] active:scale-95 dark:bg-[var(--brand-primary,#FF6B35)] dark:hover:brightness-110"
+                                        >
+                                            <Link href="/berita">
+                                                <span>Jelajahi Berita Sekolah</span>
+                                                <ArrowRight className="ml-2 size-4" />
+                                            </Link>
+                                        </Button>
+
+                                        <Button
+                                            asChild
+                                            size="lg"
+                                            variant="outline"
+                                            className="rounded-full border-gray-200/90 bg-white px-5 py-3 text-sm font-bold text-[#241B17] shadow-xs transition-all hover:border-[var(--brand-primary,#FF6B35)] hover:text-[var(--brand-primary,#FF6B35)] active:scale-95 dark:border-white/15 dark:bg-[#1E1635] dark:text-white"
+                                        >
+                                            <Link href={auth.user ? (auth.user?.role === 'publisher' ? '/news-management' : dashboard()) : '/kalender'}>
+                                                {auth.user ? (
+                                                    <>
+                                                        <BarChart3 className="mr-2 size-4 text-[var(--brand-primary,#FF6B35)]" />
+                                                        <span>{auth.user?.role === 'publisher' ? 'Panel Berita' : 'Buka Dashboard'}</span>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <CalendarDays className="mr-2 size-4 text-[#10B981]" />
+                                                        <span>Kalender Akademik</span>
+                                                    </>
+                                                )}
+                                            </Link>
+                                        </Button>
+
+                                        {!auth.user && (
+                                            <Link
+                                                href={login()}
+                                                className="inline-flex items-center gap-1.5 px-2 py-2 text-xs font-extrabold text-[#6B5D54] transition-colors hover:text-[var(--brand-primary,#FF6B35)] dark:text-gray-300"
+                                            >
+                                                <LogIn className="size-3.5" />
+                                                <span>Portal Guru &amp; Staf</span>
+                                            </Link>
+                                        )}
+                                    </div>
                                 </div>
 
-                                {canManageGreeting && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsHeroModalOpen(true)}
-                                        className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-[var(--brand-primary,#FF6B35)] bg-white/90 px-3.5 py-1.5 text-xs font-extrabold text-[var(--brand-primary,#FF6B35)] shadow-xs hover:bg-[var(--brand-primary-light,#FFF0EB)] transition-all dark:bg-gray-800 dark:hover:bg-gray-700"
+                                {/* Right Column: Framed Image Slider Card */}
+                                <div className="lg:col-span-6">
+                                    <div
+                                        onMouseEnter={() => setIsHeroPaused(true)}
+                                        onMouseLeave={() => setIsHeroPaused(false)}
+                                        className="group/hero relative rounded-[28px] bg-white p-2.5 shadow-[0_24px_60px_rgba(15,23,42,0.10)] ring-1 ring-black/[0.05] sm:p-3 dark:bg-[#1E1635] dark:ring-white/10"
                                     >
-                                        <Sparkles className="size-3.5" />
-                                        Kelola Hero Banner
-                                    </button>
-                                )}
-                            </div>
+                                        <div className="relative h-[300px] w-full overflow-hidden rounded-[22px] bg-gradient-to-br from-orange-100 via-amber-50 to-teal-50 sm:h-[365px] lg:h-[410px] dark:from-gray-900 dark:via-[#231942] dark:to-gray-900">
+                                            {heroSliderImages.length > 0 ? (
+                                                heroSliderImages.map((imgUrl, idx) => (
+                                                    <div
+                                                        key={`${imgUrl}-${idx}`}
+                                                        className={`absolute inset-0 transition-all duration-700 ease-out ${
+                                                            idx === heroSlideIdx
+                                                                ? 'z-10 scale-100 opacity-100'
+                                                                : 'pointer-events-none z-0 scale-105 opacity-0'
+                                                        }`}
+                                                    >
+                                                        <ShimmerImage
+                                                            src={imgUrl}
+                                                            alt={`${schoolName} Slide ${idx + 1}`}
+                                                            loading={idx === 0 ? 'eager' : 'lazy'}
+                                                            className="h-full w-full object-cover"
+                                                        />
+                                                    </div>
+                                                ))
+                                            ) : (
+                                                <div className="flex h-full w-full flex-col items-center justify-center p-8 text-center">
+                                                    <div className="flex size-16 items-center justify-center rounded-2xl bg-white/90 text-[var(--brand-primary,#FF6B35)] shadow-sm">
+                                                        <GraduationCap className="size-8" />
+                                                    </div>
+                                                    <p className="mt-3 text-sm font-extrabold text-gray-700 dark:text-gray-200">
+                                                        {schoolName}
+                                                    </p>
+                                                </div>
+                                            )}
 
-                            <h1 className="mt-6 text-4xl font-extrabold tracking-tight text-[#111827] sm:text-6xl dark:text-white leading-[1.18]">
-                                {heroBanner?.title || 'Mewujudkan Generasi Cerdas,'}{' '}
-                                <span className="hero-headline-gradient font-black">
-                                    {heroBanner?.highlight || 'Kreatif, Ceria & Berakhlak Mulia'}
-                                </span>
-                            </h1>
+                                            {/* Soft Bottom Scrim for Floating Caption Card */}
+                                            <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-black/35 via-transparent to-black/10" />
 
-                            <p className="mx-auto mt-6 max-w-2xl text-base text-[#6B7280] sm:text-lg dark:text-[#9CA3AF] leading-relaxed">
-                                {heroBanner?.description ||
-                                    `Selamat datang di pusat informasi dan warta sekolah resmi ${schoolName}. Kami berdedikasi membangun lingkungan belajar yang ramah anak, berbudaya positif, dan menginspirasi setiap siswa untuk berkembang menjadi pribadi berprestasi.`}
-                            </p>
+                                            {/* Top-Right Pill Dots Indicator (matching reference) */}
+                                            {heroSliderImages.length > 1 && (
+                                                <div className="absolute top-3.5 right-3.5 z-30 flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1.5 backdrop-blur-md">
+                                                    {heroSliderImages.map((_, idx) => (
+                                                        <button
+                                                            key={idx}
+                                                            type="button"
+                                                            aria-label={`Slide ${idx + 1}`}
+                                                            onClick={() => setHeroSlideIdx(idx)}
+                                                            className={`h-1.5 rounded-full transition-all duration-300 ${
+                                                                idx === heroSlideIdx
+                                                                    ? 'w-5 bg-white'
+                                                                    : 'w-1.5 bg-white/50 hover:bg-white/80'
+                                                            }`}
+                                                        />
+                                                    ))}
+                                                </div>
+                                            )}
 
-                            {heroBanner?.image_url && (
-                                <div className="mx-auto mt-8 max-w-4xl overflow-hidden rounded-3xl border-2 border-orange-100/80 shadow-xl dark:border-gray-800">
-                                    <img
-                                        src={heroBanner.image_url}
-                                        alt={schoolName}
-                                        className="max-h-[380px] w-full object-cover"
-                                    />
+                                            {/* Subtle Prev / Next Arrows on Hover */}
+                                            {heroSliderImages.length > 1 && (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        aria-label="Slide sebelumnya"
+                                                        onClick={() =>
+                                                            setHeroSlideIdx((prev) =>
+                                                                prev > 0 ? prev - 1 : heroSliderImages.length - 1,
+                                                            )
+                                                        }
+                                                        className="absolute top-1/2 left-3 z-30 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white opacity-0 backdrop-blur-md transition-all hover:bg-black/70 group-hover/hero:opacity-100"
+                                                    >
+                                                        <ChevronLeft className="size-4.5" />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        aria-label="Slide berikutnya"
+                                                        onClick={() =>
+                                                            setHeroSlideIdx(
+                                                                (prev) => (prev + 1) % heroSliderImages.length,
+                                                            )
+                                                        }
+                                                        className="absolute top-1/2 right-3 z-30 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white opacity-0 backdrop-blur-md transition-all hover:bg-black/70 group-hover/hero:opacity-100"
+                                                    >
+                                                        <ChevronRight className="size-4.5" />
+                                                    </button>
+                                                </>
+                                            )}
+
+                                            {/* Floating White Caption Card at Bottom */}
+                                            <div className="absolute right-3.5 bottom-3.5 left-3.5 z-30 flex items-center justify-between gap-3 rounded-2xl bg-white/95 px-4 py-3 shadow-lg backdrop-blur-md dark:bg-[#18122B]/92">
+                                                <div className="min-w-0">
+                                                    <p className="truncate text-[10px] font-extrabold tracking-[0.14em] text-[#B86B35] uppercase dark:text-[#FFA07A]">
+                                                        {schoolName}
+                                                    </p>
+                                                    <p className="mt-0.5 truncate text-xs font-extrabold text-[#1F1A17] sm:text-sm dark:text-white">
+                                                        {heroBanner?.motto ||
+                                                            'Membentuk Generasi Berkarakter, Cerdas, dan Berprestasi'}
+                                                    </p>
+                                                </div>
+                                                <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-50 px-2.5 py-1.5 text-[11px] font-black text-amber-700 ring-1 ring-amber-200/70 dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-800/60">
+                                                    <Star className="size-3.5 fill-amber-500 text-amber-500" />
+                                                    <span>{heroBanner?.accreditation || 'Unggul'}</span>
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
-                            )}
-
-                            <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
-                                <Button
-                                    asChild
-                                    size="lg"
-                                    variant="primary"
-                                    className="rounded-2xl px-6 py-3 font-extrabold text-white shadow-brand hover:brightness-105 active:scale-95 transition-all duration-200"
-                                >
-                                    <Link href="/berita">
-                                        <Newspaper className="mr-2 size-5" />
-                                        <span>Lihat Warta & Berita</span>
-                                        <ArrowRight className="ml-2 size-4" />
-                                    </Link>
-                                </Button>
-
-                                <Button
-                                    asChild
-                                    size="lg"
-                                    className="rounded-2xl bg-gradient-to-r from-[#F59E0B] to-[#D97706] hover:from-[#D97706] hover:to-[#B45309] px-6 py-3 font-black text-white shadow-md shadow-amber-500/25 ring-2 ring-amber-400/30 hover:brightness-105 active:scale-95 transition-all duration-200 cursor-pointer"
-                                >
-                                    <a href="/kalender">
-                                        <CalendarDays className="mr-2 size-5 text-white" />
-                                        <span>Kalender Akademik</span>
-                                    </a>
-                                </Button>
-
-                                {auth.user ? (
-                                    <Button
-                                        asChild
-                                        size="lg"
-                                        className="rounded-2xl bg-gradient-to-r from-[#20B2AA] to-[#4ECDC4] hover:from-[#179B94] hover:to-[#3DBDB4] px-6 py-3 font-black text-white shadow-md shadow-teal-500/25 ring-2 ring-teal-300/30 hover:brightness-105 active:scale-95 transition-all duration-200 cursor-pointer"
-                                    >
-                                        <Link href={auth.user?.role === 'publisher' ? '/news-management' : dashboard()}>
-                                            <BarChart3 className="mr-2 size-5 text-white" />
-                                            <span>{auth.user?.role === 'publisher' ? 'Panel Berita' : 'Buka Dashboard'}</span>
-                                        </Link>
-                                    </Button>
-                                ) : (
-                                    <Button
-                                        asChild
-                                        size="lg"
-                                        className="rounded-2xl bg-gradient-to-r from-[#20B2AA] to-[#4ECDC4] hover:from-[#179B94] hover:to-[#3DBDB4] px-6 py-3 font-black text-white shadow-md shadow-teal-500/25 ring-2 ring-teal-300/30 hover:brightness-105 active:scale-95 transition-all duration-200 cursor-pointer"
-                                    >
-                                        <Link href={login()}>
-                                            <LogIn className="mr-2 size-5 text-white" />
-                                            <span>Masuk Portal Guru & Staf</span>
-                                        </Link>
-                                    </Button>
-                                )}
                             </div>
 
                             {/* 4 Pilar Keunggulan Sekolah Ceria & Modern */}
@@ -1205,135 +1435,162 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                                 </div>
                             ) : (
                                 <>
-                                    <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                                    {paginatedNews.map((item) => (
-                                        <div
-                                            key={item.id}
-                                            className="group flex flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-xs transition-all duration-300 hover:-translate-y-1 hover:border-[var(--brand-primary,#FF6B35)] hover:shadow-md dark:border-gray-800 dark:bg-[#18122B]"
-                                        >
-                                            {/* Cover Image or Themed Graphic */}
-                                            <div className="relative h-48 w-full overflow-hidden bg-gradient-to-tr from-orange-100 via-amber-50 to-teal-50 dark:from-gray-900 dark:via-purple-950/30 dark:to-gray-800">
-                                                {item.image_url ? (
-                                                    <img
-                                                        src={item.image_url}
-                                                        alt={item.title}
-                                                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                                    />
-                                                ) : item.instagram_url ? (
-                                                    <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-tr from-amber-500/20 via-pink-500/20 to-purple-600/20 p-6 text-center dark:from-amber-900/30 dark:via-pink-900/30 dark:to-purple-900/30">
-                                                        <div className="flex size-12 items-center justify-center rounded-2xl bg-gradient-to-tr from-amber-500 via-pink-500 to-purple-600 text-white shadow-md">
-                                                            <Instagram className="size-6" />
-                                                        </div>
-                                                        <span className="mt-2.5 text-xs font-extrabold text-pink-700 dark:text-pink-300">
-                                                            Update Instagram Sekolah
-                                                        </span>
-                                                    </div>
-                                                ) : (
-                                                    <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center">
-                                                        <div className="flex size-12 items-center justify-center rounded-2xl bg-white/80 text-[#FF6B35] shadow-xs backdrop-blur-sm dark:bg-gray-800/80">
-                                                            <Newspaper className="size-6" />
-                                                        </div>
-                                                        <span className="mt-2 text-xs font-bold text-gray-500 dark:text-gray-400">
-                                                            Warta & Publikasi Sekolah
-                                                        </span>
-                                                    </div>
-                                                )}
+                                    <div className="mt-8 grid grid-cols-1 gap-7 sm:grid-cols-2 lg:grid-cols-3">
+                                    {paginatedNews.map((item) => {
+                                        const authorName = item.author?.name || 'Redaksi Sekolah';
+                                        const authorInitial = authorName.trim().charAt(0).toUpperCase() || 'R';
 
-                                                {/* Top Badges */}
-                                                <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
-                                                    {item.category && (
-                                                        <span className="rounded-full bg-white/95 px-3 py-1 text-[11px] font-extrabold text-[#FF6B35] shadow-sm backdrop-blur-md dark:bg-gray-900/90 dark:text-[#FFA07A]">
-                                                            {item.category.name}
-                                                        </span>
-                                                    )}
-                                                    {item.youtube_url && (
-                                                        <span className="flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-1 text-[10px] font-extrabold text-white shadow-sm">
-                                                            <Youtube className="size-3" />
-                                                            <span>Video</span>
-                                                        </span>
-                                                    )}
-                                                    {item.instagram_url && (
-                                                        <span className="flex items-center gap-1 rounded-full bg-gradient-to-r from-pink-600 via-purple-600 to-orange-500 px-2.5 py-1 text-[10px] font-extrabold text-white shadow-sm">
-                                                            <Instagram className="size-3" />
-                                                            <span>Instagram</span>
-                                                        </span>
-                                                    )}
-                                                    {item.images_urls && item.images_urls.length > 1 && (
-                                                        <span className="flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur-md">
-                                                            <Images className="size-3" />
-                                                            <span>{item.images_urls.length} Foto</span>
-                                                        </span>
-                                                    )}
-                                                </div>
-
-                                                {/* Attachment PDF Indicator */}
-                                                {item.attachments_data && item.attachments_data.length > 1 ? (
-                                                    <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full bg-red-600/95 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
-                                                        <FileText className="size-3" />
-                                                        <span>{item.attachments_data.length} Lampiran PDF</span>
-                                                    </div>
-                                                ) : item.attachment_url ? (
-                                                    <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full bg-red-600/95 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
-                                                        <FileText className="size-3" />
-                                                        <span>Lampiran PDF</span>
-                                                    </div>
-                                                ) : null}
-                                            </div>
-
-                                            {/* Card Body */}
-                                            <div className="flex flex-1 flex-col p-5">
-                                                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-400">
-                                                    <div className="flex items-center gap-2">
-                                                        <span>{item.formatted_date}</span>
-                                                        <span>•</span>
-                                                        <span>Oleh: {item.author?.name || 'Publisher'}</span>
-                                                    </div>
-                                                    <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-gray-800 dark:text-gray-300" title="Jumlah dilihat">
-                                                        <Eye className="size-3 text-[#FF6B35]" />
-                                                        <span>{getNewsViews(item)} dilihat</span>
-                                                    </span>
-                                                </div>
-
-                                                <h3
+                                        return (
+                                            <article
+                                                key={item.id}
+                                                className="group relative flex flex-col overflow-hidden rounded-3xl border border-gray-200/75 bg-white/95 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-sm transition-all duration-500 hover:-translate-y-1.5 hover:border-[var(--brand-primary,#FF6B35)]/40 hover:shadow-[0_20px_45px_rgba(255,107,53,0.12)] dark:border-white/[0.08] dark:bg-[#18122B]/95 dark:shadow-[0_8px_30px_rgb(0,0,0,0.28)] dark:hover:border-[var(--brand-primary,#FF6B35)]/40"
+                                            >
+                                                {/* Cover Image or Themed Graphic */}
+                                                <div
                                                     onClick={() => handleOpenNews(item)}
-                                                    className="mt-2 cursor-pointer text-base font-extrabold text-[#111827] line-clamp-2 leading-snug group-hover:text-[var(--brand-primary,#FF6B35)] transition-colors dark:text-white"
+                                                    className="relative h-52 w-full cursor-pointer overflow-hidden bg-gradient-to-tr from-orange-100 via-amber-50 to-teal-50 dark:from-gray-900 dark:via-purple-950/30 dark:to-gray-800"
                                                 >
-                                                    {item.title}
-                                                </h3>
+                                                    {item.image_url ? (
+                                                        <ShimmerImage
+                                                            src={item.image_url}
+                                                            alt={item.title}
+                                                            className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                                                        />
+                                                    ) : item.instagram_url ? (
+                                                        <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-tr from-amber-500/20 via-pink-500/20 to-purple-600/20 p-6 text-center dark:from-amber-900/30 dark:via-pink-900/30 dark:to-purple-900/30">
+                                                            <div className="flex size-13 items-center justify-center rounded-2xl bg-gradient-to-tr from-amber-500 via-pink-500 to-purple-600 text-white shadow-lg">
+                                                                <Instagram className="size-6" />
+                                                            </div>
+                                                            <span className="mt-3 text-xs font-extrabold tracking-tight text-pink-700 dark:text-pink-300">
+                                                                Update Instagram Sekolah
+                                                            </span>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center">
+                                                            <div className="flex size-13 items-center justify-center rounded-2xl bg-white/85 text-[var(--brand-primary,#FF6B35)] shadow-sm ring-1 ring-black/5 backdrop-blur-sm dark:bg-gray-800/85">
+                                                                <Newspaper className="size-6" />
+                                                            </div>
+                                                            <span className="mt-2.5 text-xs font-bold text-gray-500 dark:text-gray-400">
+                                                                Warta & Publikasi Sekolah
+                                                            </span>
+                                                        </div>
+                                                    )}
 
-                                                <p className="mt-2 flex-1 text-xs text-[#6B7280] line-clamp-3 leading-relaxed dark:text-[#9CA3AF]">
-                                                    {item.excerpt || item.content.replace(/<[^>]*>?/gm, '').substring(0, 120)}
-                                                </p>
+                                                    {/* Subtle Editorial Gradient Scrim */}
+                                                    <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-black/65 via-black/15 to-transparent opacity-80 transition-opacity duration-500 group-hover:opacity-90" />
 
-                                                {/* Card Footer Action */}
-                                                <div className="mt-5 flex items-center justify-between border-t border-gray-100 pt-4 dark:border-gray-800">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleOpenNews(item)}
-                                                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF6B35] hover:text-[#e05622] transition-colors"
-                                                    >
-                                                        <span>Baca Selengkapnya</span>
-                                                        <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
-                                                    </button>
-
-                                                    <div className="flex items-center gap-1.5">
-                                                        {item.attachment_url && (
-                                                            <a
-                                                                href={item.attachment_url}
-                                                                target="_blank"
-                                                                rel="noreferrer"
-                                                                download
-                                                                className="flex size-7 items-center justify-center rounded-lg border border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400"
-                                                                title={`Unduh ${item.attachment_name || 'Lampiran.pdf'}`}
-                                                            >
-                                                                <Download className="size-3.5" />
-                                                            </a>
+                                                    {/* Top Badges */}
+                                                    <div className="absolute top-3.5 left-3.5 right-3.5 z-30 flex flex-wrap items-center gap-1.5">
+                                                        {item.category && (
+                                                            <span className="inline-flex items-center rounded-full bg-white/95 px-3 py-1 text-[11px] font-extrabold tracking-wide text-[var(--brand-primary,#FF6B35)] shadow-sm ring-1 ring-black/5 backdrop-blur-md dark:bg-[#18122B]/90 dark:text-[#FFA07A] dark:ring-white/10">
+                                                                {item.category.name}
+                                                            </span>
+                                                        )}
+                                                        {item.youtube_url && (
+                                                            <span className="inline-flex items-center gap-1 rounded-full bg-red-600/95 px-2.5 py-1 text-[10px] font-extrabold text-white shadow-sm backdrop-blur-md">
+                                                                <Youtube className="size-3" />
+                                                                <span>Video</span>
+                                                            </span>
+                                                        )}
+                                                        {item.instagram_url && (
+                                                            <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-pink-600 via-purple-600 to-orange-500 px-2.5 py-1 text-[10px] font-extrabold text-white shadow-sm">
+                                                                <Instagram className="size-3" />
+                                                                <span>Instagram</span>
+                                                            </span>
+                                                        )}
+                                                        {item.images_urls && item.images_urls.length > 1 && (
+                                                            <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur-md">
+                                                                <Images className="size-3" />
+                                                                <span>{item.images_urls.length} Foto</span>
+                                                            </span>
                                                         )}
                                                     </div>
+
+                                                    {/* Bottom Floating Date & PDF Attachment Indicator */}
+                                                    <div className="absolute bottom-3 left-3.5 right-3.5 z-30 flex items-center justify-between gap-2">
+                                                        <span className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-semibold text-white/95 backdrop-blur-md">
+                                                            <Calendar className="size-3 text-amber-300" />
+                                                            <span>{item.formatted_date}</span>
+                                                        </span>
+
+                                                        {item.attachments_data && item.attachments_data.length > 1 ? (
+                                                            <span className="inline-flex items-center gap-1 rounded-full bg-rose-600/95 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur-md">
+                                                                <FileText className="size-3" />
+                                                                <span>{item.attachments_data.length} PDF</span>
+                                                            </span>
+                                                        ) : item.attachment_url ? (
+                                                            <span className="inline-flex items-center gap-1 rounded-full bg-rose-600/95 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur-md">
+                                                                <FileText className="size-3" />
+                                                                <span>Lampiran PDF</span>
+                                                            </span>
+                                                        ) : null}
+                                                    </div>
                                                 </div>
-                                            </div>
-                                        </div>
-                                    ))}
+
+                                                {/* Card Body */}
+                                                <div className="flex flex-1 flex-col p-5 sm:p-6">
+                                                    {/* Author & Views Metadata Row */}
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <div className="flex min-w-0 items-center gap-2">
+                                                            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[var(--brand-primary,#FF6B35)] to-amber-500 text-[10px] font-black text-white shadow-xs">
+                                                                {authorInitial}
+                                                            </span>
+                                                            <span className="truncate text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+                                                                {authorName}
+                                                            </span>
+                                                        </div>
+                                                        <span
+                                                            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gray-100/90 px-2.5 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-white/[0.06] dark:text-gray-300"
+                                                            title="Jumlah dilihat"
+                                                        >
+                                                            <Eye className="size-3 text-[var(--brand-primary,#FF6B35)]" />
+                                                            <span>{getNewsViews(item)}</span>
+                                                        </span>
+                                                    </div>
+
+                                                    <h3
+                                                        onClick={() => handleOpenNews(item)}
+                                                        className="mt-3.5 cursor-pointer text-[16px] font-extrabold tracking-tight text-[#111827] line-clamp-2 leading-snug transition-colors group-hover:text-[var(--brand-primary,#FF6B35)] dark:text-white"
+                                                    >
+                                                        {item.title}
+                                                    </h3>
+
+                                                    <p className="mt-2.5 flex-1 text-xs leading-relaxed text-[#6B7280] line-clamp-3 dark:text-[#9CA3AF]">
+                                                        {item.excerpt || item.content.replace(/<[^>]*>?/gm, '').substring(0, 120)}
+                                                    </p>
+
+                                                    {/* Card Footer Action */}
+                                                    <div className="mt-5 flex items-center justify-between border-t border-gray-100/90 pt-4 dark:border-white/[0.07]">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenNews(item)}
+                                                            className="inline-flex items-center gap-2 text-xs font-extrabold text-[var(--brand-primary,#FF6B35)] transition-colors hover:opacity-90"
+                                                        >
+                                                            <span>Baca Selengkapnya</span>
+                                                            <span className="flex size-6 items-center justify-center rounded-full bg-orange-50 text-[var(--brand-primary,#FF6B35)] transition-all duration-300 group-hover:translate-x-0.5 group-hover:bg-[var(--brand-primary,#FF6B35)] group-hover:text-white dark:bg-orange-950/60">
+                                                                <ArrowRight className="size-3.5" />
+                                                            </span>
+                                                        </button>
+
+                                                        <div className="flex items-center gap-1.5">
+                                                            {item.attachment_url && (
+                                                                <a
+                                                                    href={item.attachment_url}
+                                                                    target="_blank"
+                                                                    rel="noreferrer"
+                                                                    download
+                                                                    className="flex size-8 items-center justify-center rounded-xl border border-rose-200/80 bg-rose-50/60 text-rose-600 transition-colors hover:bg-rose-600 hover:text-white dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-400 dark:hover:bg-rose-600 dark:hover:text-white"
+                                                                    title={`Unduh ${item.attachment_name || 'Lampiran.pdf'}`}
+                                                                >
+                                                                    <Download className="size-3.5" />
+                                                                </a>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </article>
+                                        );
+                                    })}
                                 </div>
 
                                 {/* Pagination Berita di Beranda (Default 9 per halaman) */}
@@ -1443,95 +1700,149 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                             </div>
                         </div>
 
-                        {/* SECTION: Galeri Foto Kegiatan Sekolah */}
+                        {/* SECTION: Galeri Foto Kegiatan Sekolah — Editorial Magazine Overlap Showcase */}
                         <div id="galeri" className="relative z-10 mx-auto mt-16 max-w-6xl">
-                            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between border-b border-gray-200/80 pb-5 dark:border-gray-800">
-                                <div>
-                                    <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-bold text-[#FF6B35] dark:border-orange-900 dark:bg-orange-950/60 dark:text-[#FFA07A]">
-                                        <Images className="size-3.5" />
-                                        Dokumentasi & Momen Sekolah
+                            {galleries.length === 0 ? (
+                                <div className="flex flex-col items-center justify-center rounded-[32px] border-2 border-dashed border-gray-200 bg-white/70 p-12 text-center backdrop-blur-md dark:border-gray-800 dark:bg-[#18122B]/70">
+                                    <div className="flex size-14 items-center justify-center rounded-2xl bg-orange-50 text-[#FF6B35] dark:bg-orange-950/40">
+                                        <Images className="size-7" />
                                     </div>
-                                    <h2 className="mt-2.5 text-2xl font-black text-[#111827] sm:text-3xl dark:text-white">
+                                    <h2 className="mt-4 text-xl font-black text-gray-900 dark:text-white">
                                         Galeri Foto Kegiatan
                                     </h2>
-                                    <p className="mt-1 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
-                                        Kumpulan dokumentasi foto kegiatan belajar, ekstrakurikuler, dan momen berkesan warga sekolah.
-                                    </p>
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <Button asChild variant="secondary" size="sm" className="rounded-xl text-xs font-bold">
-                                        <Link href="/galeri">
-                                            <span>Lihat Semua Galeri ({totalGalleriesCount ?? galleries.length})</span>
-                                            <ArrowRight className="ml-1.5 size-3.5" />
-                                        </Link>
-                                    </Button>
-                                </div>
-                            </div>
-
-                            {galleries.length === 0 ? (
-                                <div className="mt-6 flex flex-col items-center justify-center rounded-3xl border-2 border-dashed border-gray-200 bg-white/60 p-10 text-center backdrop-blur-md dark:border-gray-800 dark:bg-[#18122B]/60">
-                                    <div className="flex size-12 items-center justify-center rounded-2xl bg-orange-50 text-[#FF6B35] dark:bg-orange-950/40">
-                                        <Images className="size-6" />
-                                    </div>
-                                    <h3 className="mt-3 text-sm font-bold text-gray-900 dark:text-white">
-                                        Belum Ada Foto Kegiatan
-                                    </h3>
-                                    <p className="mt-1 text-xs text-gray-500 max-w-sm dark:text-gray-400">
+                                    <p className="mt-1 max-w-sm text-xs text-gray-500 dark:text-gray-400">
                                         Dokumentasi foto kegiatan sekolah yang diunggah akan tampil di bagian ini.
                                     </p>
                                 </div>
                             ) : (
                                 <>
-                                    <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                                        {paginatedGalleries.map((gItem) => {
-                                            const photoCount = gItem.images_urls?.length || (gItem.image_url ? 1 : 0);
-                                            return (
-                                                <div
-                                                    key={gItem.id}
-                                                    onClick={() => {
-                                                        setActiveGalleryPhotoIdx(0);
-                                                        setActiveGallery(gItem);
-                                                    }}
-                                                    className="group cursor-pointer flex flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-xs transition-all duration-300 hover:-translate-y-1 hover:border-[var(--brand-primary,#FF6B35)] hover:shadow-md dark:border-gray-800 dark:bg-[#18122B]"
-                                                >
-                                                    <div className="relative h-52 w-full overflow-hidden bg-gray-100 dark:bg-gray-900">
-                                                        {gItem.image_url ? (
-                                                            <img
-                                                                src={gItem.image_url}
-                                                                alt={gItem.title}
-                                                                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                                            />
-                                                        ) : (
-                                                            <div className="flex h-full w-full items-center justify-center text-gray-400">
-                                                                <ImageIcon className="size-10" />
-                                                            </div>
-                                                        )}
-                                                        <div className="absolute top-3 left-3">
-                                                            <span className="rounded-full bg-white/95 px-3 py-1 text-[11px] font-extrabold text-[#FF6B35] shadow-sm backdrop-blur-md dark:bg-gray-900/90 dark:text-[#FFA07A]">
-                                                                {gItem.category}
-                                                            </span>
-                                                        </div>
-                                                        <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur-md">
-                                                            <Images className="size-3 text-[#FF6B35]" />
-                                                            <span>{photoCount} Foto</span>
-                                                        </div>
-                                                    </div>
+                                    <div className="overflow-hidden rounded-[32px] border border-amber-200/50 bg-[#F7EFE5] shadow-[0_24px_60px_rgba(15,23,42,0.10)] dark:border-white/[0.08] dark:bg-[#140E26]">
+                                        {/* Top Hero Backdrop Banner with Centered Editorial Plaque */}
+                                        <div className="relative flex h-72 w-full items-center justify-center overflow-hidden sm:h-80">
+                                            {galleries[0]?.image_url ? (
+                                                <img
+                                                    src={galleries[0].image_url}
+                                                    alt="Backdrop Galeri Sekolah"
+                                                    className="absolute inset-0 h-full w-full scale-105 object-cover object-center blur-[2px]"
+                                                />
+                                            ) : (
+                                                <div className="absolute inset-0 bg-gradient-to-br from-[#3A302B] via-[#5C493E] to-[#2B221E]" />
+                                            )}
+                                            {/* Warm Editorial Overlay */}
+                                            <div className="absolute inset-0 bg-gradient-to-b from-[#2A201A]/60 via-[#2A201A]/45 to-[#2A201A]/75" />
 
-                                                    <div className="flex flex-1 flex-col p-4">
-                                                        <span className="text-[11px] text-gray-400">{gItem.formatted_date}</span>
-                                                        <h3 className="mt-1 line-clamp-2 text-sm font-extrabold text-gray-900 group-hover:text-[var(--brand-primary,#FF6B35)] transition-colors dark:text-white">
-                                                            {gItem.title}
-                                                        </h3>
-                                                        <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-2.5 dark:border-gray-800">
-                                                            <span className="text-xs font-bold text-[#FF6B35] group-hover:underline">
-                                                                Lihat Album
-                                                            </span>
-                                                        </div>
-                                                    </div>
+                                            {/* Centered Floating Cream Plaque */}
+                                            <div className="relative z-10 mx-4 -mt-10 max-w-lg rounded-2xl border border-white/70 bg-[#FAF3E8]/95 px-7 py-5 text-center shadow-2xl backdrop-blur-md sm:-mt-12 sm:px-10 sm:py-6 dark:border-white/10 dark:bg-[#1C1533]/92">
+                                                <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold tracking-[0.18em] text-[#B86B35] uppercase dark:text-[#FFA07A]">
+                                                    <Images className="size-3.5" />
+                                                    <span>Dokumentasi &amp; Momen Sekolah</span>
                                                 </div>
-                                            );
-                                        })}
+                                                <h2 className="mt-2 text-2xl font-black tracking-tight text-[#2B221E] sm:text-3xl dark:text-white">
+                                                    Galeri Foto Kegiatan
+                                                </h2>
+                                                <p className="mt-1.5 text-xs leading-relaxed text-[#6B5D54] dark:text-gray-300">
+                                                    Kumpulan dokumentasi kegiatan belajar, ekstrakurikuler, dan prestasi warga sekolah.
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        {/* Lower Warm Canvas with Right Accent Strip & Overlapping Polaroid Cards */}
+                                        <div className="relative px-5 pt-2 pb-10 sm:px-8 sm:pb-12">
+                                            {/* Subtle Right Editorial Accent Block (matching template) */}
+                                            <div
+                                                aria-hidden="true"
+                                                className="pointer-events-none absolute top-0 right-0 bottom-0 hidden w-24 bg-[#3D332E] lg:block dark:bg-[#0D081C]"
+                                            />
+
+                                            {/* Overlapping Polaroid Cards Grid */}
+                                            <div
+                                                className={`relative z-20 -mt-20 grid grid-cols-1 gap-5 sm:-mt-24 sm:grid-cols-2 ${
+                                                    paginatedGalleries.length <= 3
+                                                        ? 'lg:grid-cols-3'
+                                                        : 'lg:grid-cols-4'
+                                                }`}
+                                            >
+                                                {paginatedGalleries.map((gItem) => {
+                                                    const photoCount =
+                                                        gItem.images_urls?.length ||
+                                                        (gItem.image_url ? 1 : 0);
+                                                    const gSlug =
+                                                        (gItem as GalleryItem & { slug?: string })
+                                                            .slug ||
+                                                        `${gItem.title
+                                                            .toLowerCase()
+                                                            .replace(/[^a-z0-9]+/g, '-')
+                                                            .replace(/(^-|-$)/g, '')}-${gItem.id}`;
+
+                                                    return (
+                                                        <article
+                                                            key={gItem.id}
+                                                            onClick={() =>
+                                                                router.visit(
+                                                                    `/galeri/${encodeURIComponent(gSlug)}`,
+                                                                )
+                                                            }
+                                                            className="group flex cursor-pointer flex-col rounded-xl bg-white p-3.5 pb-5 shadow-[0_18px_40px_rgba(15,23,42,0.12)] ring-1 ring-black/[0.04] transition-all duration-500 hover:-translate-y-2 hover:shadow-[0_28px_55px_rgba(15,23,42,0.18)] dark:bg-[#1E1635] dark:ring-white/10"
+                                                        >
+                                                            {/* Framed Inner Photo */}
+                                                            <div className="relative h-52 w-full overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-900">
+                                                                {gItem.image_url ? (
+                                                                    <ShimmerImage
+                                                                        src={gItem.image_url}
+                                                                        alt={gItem.title}
+                                                                        className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                                                                    />
+                                                                ) : (
+                                                                    <div className="flex h-full w-full items-center justify-center text-gray-400">
+                                                                        <ImageIcon className="size-10" />
+                                                                    </div>
+                                                                )}
+
+                                                                <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-65 transition-opacity duration-500 group-hover:opacity-85" />
+
+                                                                <span className="absolute top-2.5 left-2.5 z-30 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--brand-primary,#FF6B35)] shadow-xs backdrop-blur-md dark:bg-[#18122B]/90 dark:text-[#FFA07A]">
+                                                                    {gItem.category}
+                                                                </span>
+
+                                                                <span className="absolute bottom-2.5 left-2.5 z-30 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-semibold text-white/95 backdrop-blur-md">
+                                                                    <Calendar className="size-2.5 text-amber-300" />
+                                                                    <span>{gItem.formatted_date}</span>
+                                                                </span>
+
+                                                                <span className="absolute right-2.5 bottom-2.5 z-30 inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-md">
+                                                                    <Images className="size-3 text-[#FF6B35]" />
+                                                                    <span>{photoCount} Foto</span>
+                                                                </span>
+                                                            </div>
+
+                                                            {/* Polaroid Editorial Caption */}
+                                                            <div className="mt-3.5 px-1">
+                                                                <h3 className="line-clamp-2 text-[14px] font-extrabold leading-snug tracking-tight text-[#2B221E] transition-colors group-hover:text-[var(--brand-primary,#FF6B35)] dark:text-white">
+                                                                    {gItem.title}
+                                                                </h3>
+                                                            </div>
+                                                        </article>
+                                                    );
+                                                })}
+                                            </div>
+
+                                            {/* Bottom CTA Bar inside Showcase */}
+                                            <div className="relative z-20 mt-8 flex flex-col items-center justify-center gap-3">
+                                                <Button
+                                                    asChild
+                                                    variant="primary"
+                                                    size="sm"
+                                                    className="rounded-full px-6 text-xs font-extrabold shadow-lg shadow-[#FF6B35]/20"
+                                                >
+                                                    <Link href="/galeri">
+                                                        <span>
+                                                            Lihat Semua Galeri ({totalGalleriesCount ?? galleries.length})
+                                                        </span>
+                                                        <ArrowRight className="ml-1.5 size-3.5" />
+                                                    </Link>
+                                                </Button>
+                                            </div>
+                                        </div>
                                     </div>
 
                                     {/* Pagination Galeri di Beranda (Default 6 per halaman) */}
@@ -1692,7 +2003,6 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                                         <span className="text-xs text-gray-400">{activeGallery.formatted_date}</span>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                        <WhatsAppShareButton type="gallery" item={activeGallery} variant="button" size="xs" />
                                         <button
                                             type="button"
                                             onClick={() => {
@@ -1705,6 +2015,8 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                                         </button>
                                     </div>
                                 </div>
+
+                                <SocialShareBar type="gallery" item={activeGallery} />
 
                                 <div className="flex-1 overflow-y-auto p-6 space-y-5">
                                     {currentGalleryPhoto && (
@@ -1817,7 +2129,6 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                                         </span>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                        <WhatsAppShareButton type="news" item={readingNews} variant="button" size="xs" />
                                         <button
                                             type="button"
                                             onClick={() => {
@@ -1831,8 +2142,13 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                                     </div>
                                 </div>
 
+                                <SocialShareBar type="news" item={readingNews} />
+
                                 {/* Modal Body */}
-                                <div className="flex-1 overflow-y-auto p-6 sm:p-8 space-y-6">
+                                <div
+                                    ref={newsModalBodyRef}
+                                    className="flex-1 overflow-y-auto p-6 sm:p-8 space-y-6"
+                                >
                                     {/* Galeri Gambar */}
                                     {allImages.length > 0 && (
                                         <div className="space-y-2.5">
@@ -2046,6 +2362,12 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                                             </div>
                                         </div>
                                     )}
+
+                                    <RelatedNewsSection
+                                        currentNews={readingNews}
+                                        candidates={news}
+                                        onSelect={(item) => handleOpenNews(item)}
+                                    />
                                 </div>
 
                                 {/* Modal Footer */}
