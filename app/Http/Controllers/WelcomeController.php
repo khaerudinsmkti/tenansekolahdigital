@@ -37,7 +37,7 @@ class WelcomeController extends Controller
     /**
      * Public School Portal (Portal Sekolah: Hero, 4 Pilar, Sambutan Kepala Sekolah, Berita Terkini).
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
         News::ensureInstagramColumn();
 
@@ -74,12 +74,18 @@ class WelcomeController extends Controller
         ];
 
         Gallery::ensureTableExists();
+        $galleryPerPage = (int) $request->input('gallery_per_page', 4);
+        if (! in_array($galleryPerPage, [4, 8, 12, 16], true)) {
+            $galleryPerPage = 4;
+        }
+
         $galleries = Gallery::with('author:id,name')
             ->published()
             ->orderByDesc('activity_date')
             ->orderByDesc('created_at')
-            ->get();
-        $totalGalleriesCount = $galleries->count();
+            ->paginate($galleryPerPage, ['*'], 'gallery_page')
+            ->withQueryString();
+        $totalGalleriesCount = $galleries->total();
 
         return Inertia::render('welcome', [
             'news' => $newsList,

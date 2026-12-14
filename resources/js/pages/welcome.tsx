@@ -69,6 +69,30 @@ interface HeroPillarItem {
     description: string;
 }
 
+interface GalleryItem {
+    id: number;
+    slug?: string;
+    title: string;
+    category: string;
+    description?: string | null;
+    image_url?: string | null;
+    images_urls?: string[];
+    formatted_date?: string;
+}
+
+interface PaginatedGalleries {
+    data: GalleryItem[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+    prev_page_url: string | null;
+    next_page_url: string | null;
+    links?: Array<{ url: string | null; label: string; active: boolean }>;
+}
+
 interface WelcomeProps {
     news?: NewsItem[];
     newsCategories?: NewsCategory[];
@@ -92,15 +116,7 @@ interface WelcomeProps {
         motto?: string | null;
         pillars?: HeroPillarItem[] | null;
     };
-    galleries?: Array<{
-        id: number;
-        title: string;
-        category: string;
-        description?: string | null;
-        image_url?: string | null;
-        images_urls?: string[];
-        formatted_date?: string;
-    }>;
+    galleries?: PaginatedGalleries | GalleryItem[];
     totalGalleriesCount?: number;
 }
 
@@ -335,17 +351,49 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
         }
     }, [readingNews?.id]);
     const [readingActiveImageIdx, setReadingActiveImageIdx] = useState<number>(0);
-    const [activeGallery, setActiveGallery] = useState<NonNullable<WelcomeProps['galleries']>[number] | null>(null);
+    const [activeGallery, setActiveGallery] = useState<GalleryItem | null>(null);
     const [activeGalleryPhotoIdx, setActiveGalleryPhotoIdx] = useState<number>(0);
-    const [galleryPage, setGalleryPage] = useState<number>(1);
-    const [galleryPerPage, setGalleryPerPage] = useState<number>(6);
-    const totalGalleryPages = Math.max(1, Math.ceil(galleries.length / galleryPerPage));
-    const paginatedGalleries = useMemo(() => {
-        return galleries.slice(
-            (galleryPage - 1) * galleryPerPage,
-            galleryPage * galleryPerPage,
+    const [isLoadingGalleryPage, setIsLoadingGalleryPage] = useState<boolean>(false);
+
+    const galleryItems: GalleryItem[] = useMemo(
+        () => (Array.isArray(galleries) ? galleries : (galleries?.data ?? [])),
+        [galleries],
+    );
+    const galleryPage = Array.isArray(galleries) ? 1 : (galleries?.current_page ?? 1);
+    const totalGalleryPages = Array.isArray(galleries) ? 1 : Math.max(1, galleries?.last_page ?? 1);
+    const galleryPerPage = Array.isArray(galleries) ? 4 : (galleries?.per_page ?? 4);
+    const galleryTotal = Array.isArray(galleries)
+        ? galleries.length
+        : (galleries?.total ?? totalGalleriesCount ?? galleryItems.length);
+    const galleryFrom = Array.isArray(galleries)
+        ? (galleryItems.length > 0 ? 1 : 0)
+        : (galleries?.from ?? (galleryItems.length > 0 ? (galleryPage - 1) * galleryPerPage + 1 : 0));
+    const galleryTo = Array.isArray(galleries)
+        ? galleryItems.length
+        : (galleries?.to ?? Math.min(galleryPage * galleryPerPage, galleryTotal));
+
+    const handleGalleryNavigate = (page: number, perPage: number = galleryPerPage) => {
+        if (page < 1) return;
+        if (perPage === galleryPerPage && page > totalGalleryPages) return;
+        const currentPath = typeof window !== 'undefined' ? window.location.pathname : '/';
+        router.get(
+            currentPath,
+            {
+                gallery_page: page,
+                gallery_per_page: perPage,
+            },
+            {
+                only: ['galleries', 'totalGalleriesCount'],
+                preserveState: true,
+                preserveScroll: true,
+                onStart: () => setIsLoadingGalleryPage(true),
+                onFinish: () => {
+                    setIsLoadingGalleryPage(false);
+                    document.getElementById('galeri')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                },
+            },
         );
-    }, [galleries, galleryPage, galleryPerPage]);
+    };
     const [newsViewCounts, setNewsViewCounts] = useState<Record<number, number>>({});
     const [isGreetingExpanded, setIsGreetingExpanded] = useState<boolean>(false);
 
@@ -409,10 +457,10 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
             }
         }
         const viewId = params.get('view') || params.get('view_gallery');
-        if (viewId && galleries && galleries.length > 0) {
-            const found = galleries.find((item) => {
+        if (viewId && galleryItems.length > 0) {
+            const found = galleryItems.find((item) => {
                 if (item.id.toString() === viewId) return true;
-                if ((item as any).slug && (item as any).slug === viewId) return true;
+                if (item.slug && item.slug === viewId) return true;
                 const parts = viewId.split('-');
                 const possibleId = parts[parts.length - 1];
                 return item.id.toString() === possibleId;
@@ -422,7 +470,7 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                 setActiveGallery(found);
             }
         }
-    }, [news, galleries]);
+    }, [news, galleryItems]);
 
     // Quick Add News Modal (Available for Publisher & Admin)
     const [isCreateNewsModalOpen, setIsCreateNewsModalOpen] = useState<boolean>(false);
@@ -813,7 +861,7 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
 
         // Fallback otomatis dari foto galeri & berita agar slider tetap hidup
         const fallback: string[] = [];
-        for (const g of galleries) {
+        for (const g of galleryItems) {
             if (g.image_url && !fallback.includes(g.image_url)) {
                 fallback.push(g.image_url);
             }
@@ -828,7 +876,7 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
             }
         }
         return fallback;
-    }, [heroBanner?.images_urls, heroBanner?.image_url, galleries, news]);
+    }, [heroBanner?.images_urls, heroBanner?.image_url, galleryItems, news]);
 
     const [heroSlideIdx, setHeroSlideIdx] = useState(0);
     const [isHeroPaused, setIsHeroPaused] = useState(false);
@@ -1702,7 +1750,7 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
 
                         {/* SECTION: Galeri Foto Kegiatan Sekolah — Editorial Magazine Overlap Showcase */}
                         <div id="galeri" className="relative z-10 mx-auto mt-16 max-w-6xl">
-                            {galleries.length === 0 ? (
+                            {galleryItems.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center rounded-[32px] border-2 border-dashed border-gray-200 bg-white/70 p-12 text-center backdrop-blur-md dark:border-gray-800 dark:bg-[#18122B]/70">
                                     <div className="flex size-14 items-center justify-center rounded-2xl bg-orange-50 text-[#FF6B35] dark:bg-orange-950/40">
                                         <Images className="size-7" />
@@ -1719,9 +1767,9 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                                     <div className="overflow-hidden rounded-[32px] border border-amber-200/50 bg-[#F7EFE5] shadow-[0_24px_60px_rgba(15,23,42,0.10)] dark:border-white/[0.08] dark:bg-[#140E26]">
                                         {/* Top Hero Backdrop Banner with Centered Editorial Plaque */}
                                         <div className="relative flex h-72 w-full items-center justify-center overflow-hidden sm:h-80">
-                                            {galleries[0]?.image_url ? (
+                                            {galleryItems[0]?.image_url ? (
                                                 <img
-                                                    src={galleries[0].image_url}
+                                                    src={galleryItems[0].image_url}
                                                     alt="Backdrop Galeri Sekolah"
                                                     className="absolute inset-0 h-full w-full scale-105 object-cover object-center blur-[2px]"
                                                 />
@@ -1756,19 +1804,18 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
 
                                             {/* Overlapping Polaroid Cards Grid */}
                                             <div
-                                                className={`relative z-20 -mt-20 grid grid-cols-1 gap-5 sm:-mt-24 sm:grid-cols-2 ${
-                                                    paginatedGalleries.length <= 3
+                                                className={`relative z-20 -mt-20 grid grid-cols-1 gap-5 transition-opacity duration-200 sm:-mt-24 sm:grid-cols-2 ${
+                                                    galleryItems.length <= 3
                                                         ? 'lg:grid-cols-3'
                                                         : 'lg:grid-cols-4'
-                                                }`}
+                                                } ${isLoadingGalleryPage ? 'pointer-events-none opacity-60' : ''}`}
                                             >
-                                                {paginatedGalleries.map((gItem) => {
+                                                {galleryItems.map((gItem) => {
                                                     const photoCount =
                                                         gItem.images_urls?.length ||
                                                         (gItem.image_url ? 1 : 0);
                                                     const gSlug =
-                                                        (gItem as GalleryItem & { slug?: string })
-                                                            .slug ||
+                                                        gItem.slug ||
                                                         `${gItem.title
                                                             .toLowerCase()
                                                             .replace(/[^a-z0-9]+/g, '-')
@@ -1836,7 +1883,7 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                                                 >
                                                     <Link href="/galeri">
                                                         <span>
-                                                            Lihat Semua Galeri ({totalGalleriesCount ?? galleries.length})
+                                                            Lihat Semua Galeri ({galleryTotal})
                                                         </span>
                                                         <ArrowRight className="ml-1.5 size-3.5" />
                                                     </Link>
@@ -1845,26 +1892,26 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                                         </div>
                                     </div>
 
-                                    {/* Pagination Galeri di Beranda (Default 6 per halaman) */}
+                                    {/* Pagination Galeri di Beranda (Server-side, Default 4 per halaman) */}
                                     <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-800 dark:bg-[#18122B]">
                                         <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-gray-500 dark:text-gray-400">
                                             <span>
-                                                Menampilkan {(galleryPage - 1) * galleryPerPage + 1} -{' '}
-                                                {Math.min(galleryPage * galleryPerPage, galleries.length)} dari total {galleries.length} album kegiatan
+                                                Menampilkan {galleryFrom} - {galleryTo} dari total {galleryTotal} album kegiatan
                                             </span>
                                             <div className="flex items-center gap-1.5 border-l border-gray-200 pl-3 dark:border-gray-700">
                                                 <span className="text-xs text-gray-400">Tampilkan:</span>
                                                 <select
                                                     value={galleryPerPage}
+                                                    disabled={isLoadingGalleryPage}
                                                     onChange={(e) => {
-                                                        setGalleryPerPage(Number(e.target.value));
-                                                        setGalleryPage(1);
+                                                        handleGalleryNavigate(1, Number(e.target.value));
                                                     }}
-                                                    className="rounded-lg border border-gray-200 bg-gray-50 px-2 py-1 text-xs font-bold text-gray-700 focus:border-[var(--brand-primary,#FF6B35)] focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer"
+                                                    className="rounded-lg border border-gray-200 bg-gray-50 px-2 py-1 text-xs font-bold text-gray-700 focus:border-[var(--brand-primary,#FF6B35)] focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer disabled:opacity-60"
                                                 >
-                                                    <option value={6}>6 / halaman (Default)</option>
+                                                    <option value={4}>4 / halaman (Default)</option>
+                                                    <option value={8}>8 / halaman</option>
                                                     <option value={12}>12 / halaman</option>
-                                                    <option value={18}>18 / halaman</option>
+                                                    <option value={16}>16 / halaman</option>
                                                 </select>
                                             </div>
                                         </div>
@@ -1872,13 +1919,10 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                                         <div className="flex items-center gap-1.5">
                                             <button
                                                 type="button"
-                                                disabled={galleryPage <= 1}
-                                                onClick={() => {
-                                                    setGalleryPage((p) => Math.max(1, p - 1));
-                                                    document.getElementById('galeri')?.scrollIntoView({ behavior: 'smooth' });
-                                                }}
+                                                disabled={isLoadingGalleryPage || galleryPage <= 1}
+                                                onClick={() => handleGalleryNavigate(galleryPage - 1)}
                                                 className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
-                                                    galleryPage > 1
+                                                    galleryPage > 1 && !isLoadingGalleryPage
                                                         ? 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer'
                                                         : 'cursor-not-allowed border border-gray-100 bg-gray-50 text-gray-400 opacity-60 dark:border-gray-800 dark:bg-gray-900'
                                                 }`}
@@ -1890,11 +1934,9 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                                                 <button
                                                     key={pageNum}
                                                     type="button"
-                                                    onClick={() => {
-                                                        setGalleryPage(pageNum);
-                                                        document.getElementById('galeri')?.scrollIntoView({ behavior: 'smooth' });
-                                                    }}
-                                                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                                                    disabled={isLoadingGalleryPage}
+                                                    onClick={() => handleGalleryNavigate(pageNum)}
+                                                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all cursor-pointer disabled:opacity-60 ${
                                                         galleryPage === pageNum
                                                             ? 'bg-[var(--brand-primary,#FF6B35)] text-white shadow-xs'
                                                             : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200'
@@ -1906,13 +1948,10 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
 
                                             <button
                                                 type="button"
-                                                disabled={galleryPage >= totalGalleryPages}
-                                                onClick={() => {
-                                                    setGalleryPage((p) => Math.min(totalGalleryPages, p + 1));
-                                                    document.getElementById('galeri')?.scrollIntoView({ behavior: 'smooth' });
-                                                }}
+                                                disabled={isLoadingGalleryPage || galleryPage >= totalGalleryPages}
+                                                onClick={() => handleGalleryNavigate(galleryPage + 1)}
                                                 className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
-                                                    galleryPage < totalGalleryPages
+                                                    galleryPage < totalGalleryPages && !isLoadingGalleryPage
                                                         ? 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer'
                                                         : 'cursor-not-allowed border border-gray-100 bg-gray-50 text-gray-400 opacity-60 dark:border-gray-800 dark:bg-gray-900'
                                                 }`}
