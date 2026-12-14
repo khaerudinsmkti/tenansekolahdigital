@@ -163,8 +163,8 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
-     * Get pending attendance status for today.
-     * Evaluates whether this teacher has classes that haven't been marked today.
+     * Get pending attendance status for today (or specified date).
+     * Evaluates whether this teacher has classes that haven't been marked on an active school day.
      */
     public function getPendingAttendanceStatus(?string $date = null): ?array
     {
@@ -173,9 +173,14 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             return null;
         }
 
+<<<<<<< HEAD
         $tz = config('app.timezone', 'Asia/Jakarta');
         $targetCarbon = $date ? Carbon::parse($date, $tz) : Carbon::today($tz);
         $today = $targetCarbon->toDateString();
+=======
+        $targetDate = $date ? Carbon::parse($date) : Carbon::today();
+        $today = $targetDate->toDateString();
+>>>>>>> 533397bf9d12460a55866a9962d0e22397d362db
 
         // 1. Cek apakah hari ini adalah hari libur sekolah / akhir pekan libur
         $offDay = AcademicHoliday::getOffDay($today);
@@ -186,7 +191,11 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                 'holiday_name' => $offDay->name,
                 'pending_classes' => [],
                 'date' => $today,
+<<<<<<< HEAD
                 'formatted_date' => $targetCarbon->translatedFormat('l, d F Y'),
+=======
+                'formatted_date' => $targetDate->translatedFormat('l, d F Y'),
+>>>>>>> 533397bf9d12460a55866a9962d0e22397d362db
             ];
         }
 
@@ -269,7 +278,11 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'holiday_name' => null,
             'pending_classes' => $pendingClasses,
             'date' => $today,
+<<<<<<< HEAD
             'formatted_date' => $targetCarbon->translatedFormat('l, d F Y'),
+=======
+            'formatted_date' => $targetDate->translatedFormat('l, d F Y'),
+>>>>>>> 533397bf9d12460a55866a9962d0e22397d362db
         ];
     }
 }
