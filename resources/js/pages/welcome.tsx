@@ -999,7 +999,7 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                                         {/* Invisible placeholder to reserve exact height and prevent layout shift */}
                                         <span aria-hidden="true" className="invisible select-none">
                                             {heroTitleText}{' '}
-                                            <span className="font-black italic">
+                                            <span className="font-black italic box-decoration-clone pr-[0.18em] pb-[0.06em]">
                                                 {heroHighlightText}
                                             </span>
                                         </span>
@@ -1014,7 +1014,7 @@ export default function Welcome({ news = [], newsCategories = [], totalNewsCount
                                             )}
                                             <span
                                                 aria-hidden="true"
-                                                className="ml-1 inline-block h-[0.9em] w-[3px] translate-y-[0.08em] animate-pulse rounded-full bg-[var(--brand-primary,#FF6B35)] align-baseline"
+                                                className="ml-0.5 inline-block h-[0.9em] w-[3px] translate-y-[0.08em] animate-pulse rounded-full bg-[var(--brand-primary,#FF6B35)] align-baseline"
                                             />
                                         </span>
                                     </h1>

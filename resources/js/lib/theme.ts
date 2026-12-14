@@ -162,6 +162,10 @@ export function applyTheme(theme: ThemeConfig | null | undefined): void {
             -webkit-text-fill-color: transparent !important;
             color: transparent !important;
             display: inline;
+            -webkit-box-decoration-break: clone;
+            box-decoration-break: clone;
+            padding-right: 0.18em;
+            padding-bottom: 0.06em;
         }
 
         /* Hero Banner Modern Background Dynamic Gradient */
