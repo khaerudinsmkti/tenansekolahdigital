@@ -11,6 +11,7 @@ Artisan::command('inspire', function () {
 
 // Pengingat Presensi Otomatis ke Ponsel Guru via VAPID Web Push
 Schedule::command('attendance:send-reminders')
+    ->timezone(config('app.timezone', 'Asia/Jakarta'))
     ->hourly()
     ->between('06:30', '16:00')
     ->withoutOverlapping()

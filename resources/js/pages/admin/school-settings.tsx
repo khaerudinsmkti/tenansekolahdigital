@@ -81,7 +81,6 @@ export default function SchoolSettingsPage({ setting, availableThemes = [] }: Pa
         principal_name: setting.principal_name || '',
         principal_nip: setting.principal_nip || '',
         start_time: setting.start_time ? setting.start_time.substring(0, 5) : '07:00',
-        school_days_per_week: setting.school_days_per_week ?? 6,
         logo: null as File | null,
         remove_logo: false,
         theme_color: setting.theme_color || 'sd-orange',
@@ -567,63 +566,6 @@ export default function SchoolSettingsPage({ setting, availableThemes = [] }: Pa
                                         <p className="font-semibold leading-relaxed">
                                             💡 Siswa yang dicatat tiba setelah pukul <span className="font-bold underline">{data.start_time || '07:00'}</span> akan otomatis dikalkulasikan durasi keterlambatannya (dalam menit) pada Modul Keterlambatan Siswa.
                                         </p>
-                                    </div>
-                                </div>
-
-                                <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">
-                                    <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300">
-                                        Sistem Hari Sekolah (Hari Efektif Mingguan) <span className="text-red-500">*</span>
-                                    </label>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                        <label
-                                            className={`flex items-start gap-3 rounded-xl p-3.5 cursor-pointer transition-all ${
-                                                Number(data.school_days_per_week) === 5
-                                                    ? 'border-2 border-[var(--brand-primary,#FF6B35)] bg-[var(--brand-primary-light,#FFF0EB)]/30 ring-2 ring-[var(--brand-primary,#FF6B35)]/20'
-                                                    : 'border border-gray-200/80 hover:border-gray-300 dark:border-gray-700'
-                                            }`}
-                                        >
-                                            <input
-                                                type="radio"
-                                                name="school_days_per_week"
-                                                value={5}
-                                                checked={Number(data.school_days_per_week) === 5}
-                                                onChange={() => setData('school_days_per_week', 5)}
-                                                className="mt-0.5 text-[#FF6B35] focus:ring-[#FF6B35]"
-                                            />
-                                            <div>
-                                                <div className="text-xs font-black text-gray-900 dark:text-white">
-                                                    5 Hari Sekolah (Senin - Jumat)
-                                                </div>
-                                                <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
-                                                    Hari Sabtu & Minggu libur akhir pekan. Hari efektif belajar: 5 hari.
-                                                </div>
-                                            </div>
-                                        </label>
-
-                                        <label
-                                            className={`flex items-start gap-3 rounded-xl p-3.5 cursor-pointer transition-all ${
-                                                Number(data.school_days_per_week) === 6
-                                                    ? 'border-2 border-[var(--brand-primary,#FF6B35)] bg-[var(--brand-primary-light,#FFF0EB)]/30 ring-2 ring-[var(--brand-primary,#FF6B35)]/20'
-                                                    : 'border border-gray-200/80 hover:border-gray-300 dark:border-gray-700'
-                                            }`}
-                                        >
-                                            <input
-                                                type="radio"
-                                                name="school_days_per_week"
-                                                value={6}
-                                                checked={Number(data.school_days_per_week) === 6}
-                                                onChange={() => setData('school_days_per_week', 6)}
-                                                className="mt-0.5 text-[#FF6B35] focus:ring-[#FF6B35]"
-                                            />
-                                            <div>
-                                                <div className="text-xs font-black text-gray-900 dark:text-white">
-                                                    6 Hari Sekolah (Senin - Sabtu)
-                                                </div>
-                                                <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
-                                                    Hari Sabtu aktif masuk sekolah. Hanya hari Minggu yang libur.
-                                                </div>
-                                            </div>
-                                        </label>
                                     </div>
                                 </div>
                             </div>

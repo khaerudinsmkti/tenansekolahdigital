@@ -166,14 +166,16 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
      * Get pending attendance status for today.
      * Evaluates whether this teacher has classes that haven't been marked today.
      */
-    public function getPendingAttendanceStatus(): ?array
+    public function getPendingAttendanceStatus(?string $date = null): ?array
     {
         // Pengingat khusus untuk peran guru (teacher)
         if ($this->role !== 'teacher') {
             return null;
         }
 
-        $today = Carbon::today()->toDateString();
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $targetCarbon = $date ? Carbon::parse($date, $tz) : Carbon::today($tz);
+        $today = $targetCarbon->toDateString();
 
         // 1. Cek apakah hari ini adalah hari libur sekolah / akhir pekan libur
         $offDay = AcademicHoliday::getOffDay($today);
@@ -184,16 +186,16 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                 'holiday_name' => $offDay->name,
                 'pending_classes' => [],
                 'date' => $today,
-                'formatted_date' => now()->translatedFormat('l, d F Y'),
+                'formatted_date' => $targetCarbon->translatedFormat('l, d F Y'),
             ];
         }
 
         // 2. Ambil kelas yang menjadi tanggung jawab guru ini
         $pendingClasses = [];
 
-        // Kelas wali (homeroom)
+        // Kelas wali (homeroom) — hanya hitung siswa aktif & bukan alumni
         $homeroomClasses = $this->homeroomClassrooms()
-            ->withCount(['students' => fn ($q) => $q->where('is_active', true)])
+            ->withCount(['students' => fn ($q) => $q->where('is_active', true)->where('is_alumni', false)])
             ->get();
 
         foreach ($homeroomClasses as $classroom) {
@@ -201,15 +203,17 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                 continue;
             }
 
-            // Hitung siswa yang sudah memiliki data absensi hari ini
-            $recordedCount = Attendance::where('date', $today)
+            // Hitung siswa aktif (non-alumni) yang sudah memiliki data absensi hari ini
+            $recordedCount = Attendance::whereDate('date', $today)
                 ->whereIn('student_id', function ($query) use ($classroom) {
                     $query->select('id')
                         ->from('students')
                         ->where('classroom_id', $classroom->id)
-                        ->where('is_active', true);
+                        ->where('is_active', true)
+                        ->where('is_alumni', false);
                 })
-                ->count();
+                ->distinct('student_id')
+                ->count('student_id');
 
             // Jika jumlah absensi tercatat kurang dari total siswa aktif, berarti belum selesai/belum diabsen
             if ($recordedCount < $classroom->students_count) {
@@ -226,7 +230,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
         // Jika guru ini piket hari ini dan tidak punya kelas wali, cek kelas di sekolah yang belum diabsen
         if (empty($pendingClasses) && $this->isDutyTeacherToday($today) && $homeroomClasses->isEmpty()) {
-            $allClasses = Classroom::withCount(['students' => fn ($q) => $q->where('is_active', true)])
+            $allClasses = Classroom::withCount(['students' => fn ($q) => $q->where('is_active', true)->where('is_alumni', false)])
                 ->orderBy('name')
                 ->get();
 
@@ -235,14 +239,16 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                     continue;
                 }
 
-                $recordedCount = Attendance::where('date', $today)
+                $recordedCount = Attendance::whereDate('date', $today)
                     ->whereIn('student_id', function ($query) use ($classroom) {
                         $query->select('id')
                             ->from('students')
                             ->where('classroom_id', $classroom->id)
-                            ->where('is_active', true);
+                            ->where('is_active', true)
+                            ->where('is_alumni', false);
                     })
-                    ->count();
+                    ->distinct('student_id')
+                    ->count('student_id');
 
                 if ($recordedCount < $classroom->students_count) {
                     $pendingClasses[] = [
@@ -258,12 +264,12 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         }
 
         return [
-            'needs_attendance' => !empty($pendingClasses),
+            'needs_attendance' => ! empty($pendingClasses),
             'is_holiday' => false,
             'holiday_name' => null,
             'pending_classes' => $pendingClasses,
             'date' => $today,
-            'formatted_date' => now()->translatedFormat('l, d F Y'),
+            'formatted_date' => $targetCarbon->translatedFormat('l, d F Y'),
         ];
     }
 }

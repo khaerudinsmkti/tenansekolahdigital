@@ -65,6 +65,7 @@ class SendAttendanceRemindersCommand extends Command
 
     private function processTenant(string $tenantId, bool $isForced): int
     {
+        SchoolSetting::clearCache();
         $setting = SchoolSetting::getSetting();
 
         // 1. Cek apakah fitur pengingat PWA diaktifkan
@@ -73,7 +74,8 @@ class SendAttendanceRemindersCommand extends Command
             return 0;
         }
 
-        $now = Carbon::now();
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $now = Carbon::now($tz);
         $today = $now->toDateString();
 
         // 2. Cek hari libur sekolah (Kecuali jika --force)

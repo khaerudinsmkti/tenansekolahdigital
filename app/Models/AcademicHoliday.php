@@ -79,8 +79,8 @@ class AcademicHoliday extends Model
     {
         $dateStr = Carbon::parse($date)->toDateString();
 
-        return static::where('start_date', '<=', $dateStr)
-            ->where('end_date', '>=', $dateStr)
+        return static::whereDate('start_date', '<=', $dateStr)
+            ->whereDate('end_date', '>=', $dateStr)
             ->first();
     }
 

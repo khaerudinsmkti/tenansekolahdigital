@@ -325,31 +325,52 @@ class SchoolSetting extends Model
         }
     }
 
-    protected static ?self $cachedSetting = null;
+    /**
+     * In-memory cache keyed by tenant ID so multi-tenant CLI loops never leak settings across tenants.
+     *
+     * @var array<string, self>
+     */
+    protected static array $cachedSettings = [];
+
+    protected static function cacheKey(): string
+    {
+        if (function_exists('tenancy') && tenancy()->initialized) {
+            return 'tenant:'.(string) tenant('id');
+        }
+
+        return 'central';
+    }
+
+    public static function clearCache(): void
+    {
+        static::$cachedSettings = [];
+    }
 
     protected static function booted(): void
     {
         static::saved(function (self $setting) {
-            static::$cachedSetting = $setting;
+            static::$cachedSettings[static::cacheKey()] = $setting;
             \App\Services\PwaManifestService::syncManifest();
         });
 
         static::deleted(function () {
-            static::$cachedSetting = null;
+            unset(static::$cachedSettings[static::cacheKey()]);
             \App\Services\PwaManifestService::syncManifest();
         });
     }
 
     /**
-     * Get or create the singleton instance of school settings (memoized per request).
+     * Get or create the singleton instance of school settings (memoized per tenant).
      */
     public static function getSetting(): self
     {
-        if (static::$cachedSetting !== null) {
-            return static::$cachedSetting;
+        $key = static::cacheKey();
+
+        if (isset(static::$cachedSettings[$key])) {
+            return static::$cachedSettings[$key];
         }
 
-        return static::$cachedSetting = static::firstOrCreate([], [
+        return static::$cachedSettings[$key] = static::firstOrCreate([], [
             'name' => 'SD Digital Indonesia',
             'address' => 'Jl. Pendidikan Merdeka No. 45',
             'city' => 'Jakarta Selatan',
